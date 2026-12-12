@@ -1,9 +1,10 @@
+# syntax=docker/dockerfile:1
 ###############################################################################
 # Dockerfile for satnogs-client with addons (lsf-addons)
 # Multi-stage build based on knegge/satnogs-client-docker addons
 ###############################################################################
 
-ARG SATNOGS_IMAGE_TAG=master
+ARG SATNOGS_IMAGE_TAG=master@sha256:5f4a419a4dc61dc998509206b4b1eae83cab1e28c464293424d826c5cd138a8a
 ARG REPO_ROOT=librespace
 
 ###############################################################################
@@ -14,11 +15,52 @@ LABEL maintainer="antzi"
 WORKDIR /usr/src
 USER root
 
+ARG INSTALL_SDRPLAY=0
+ARG SDRPLAY_INSTALLER_SHA256
+RUN --mount=type=secret,id=sdrplay_installer \
+    set -eu; \
+    case "$INSTALL_SDRPLAY" in \
+        0|'') exit 0 ;; \
+        1) ;; \
+        *) echo 'INSTALL_SDRPLAY must be 0 or 1.' >&2; exit 1 ;; \
+    esac; \
+    installer=/run/secrets/sdrplay_installer; \
+    if [ ! -s "$installer" ]; then \
+        echo 'SDRplay installer missing. Supply --secret id=sdrplay_installer,src=/path/to/installer.run or use addons/build.sh.' >&2; \
+        exit 1; \
+    fi; \
+    if [ -n "$SDRPLAY_INSTALLER_SHA256" ]; then \
+        printf '%s  %s\n' "$SDRPLAY_INSTALLER_SHA256" "$installer" | sha256sum -c -; \
+    fi
+
 COPY packages.builder .
 RUN apt-get update && \
     xargs -a packages.builder apt-get install -qy
 
 RUN mkdir -p /target/usr && rm -rf /usr/local && ln -sf /target/usr /usr/local
+
+# Extract and discard the installer payload in the same step. A tmpfs also
+# keeps extraction intermediates out of the builder snapshot.
+RUN --mount=type=secret,id=sdrplay_installer \
+    --mount=type=tmpfs,target=/tmp/sdrplay-extract \
+    set -eu; \
+    if [ "$INSTALL_SDRPLAY" = 1 ]; then \
+        sh /run/secrets/sdrplay_installer --noexec --target /tmp/sdrplay-extract/api; \
+        dir="/tmp/sdrplay-extract/api/$(dpkg --print-architecture)"; \
+        for lib in "$dir"/libsdrplay_api.so.3.*; do \
+            if [ -f "$lib" ] && [ ! -L "$lib" ]; then break; fi; \
+        done; \
+        if [ ! -f "$lib" ] || [ -L "$lib" ] || [ ! -f "$dir/sdrplay_apiService" ]; then \
+            echo "SDRplay installer has no API 3 payload for $(dpkg --print-architecture)." >&2; \
+            exit 1; \
+        fi; \
+        install -d /target/usr/bin /target/usr/include /target/usr/lib; \
+        install -m 755 "$dir/sdrplay_apiService" /target/usr/bin/; \
+        install -m 644 /tmp/sdrplay-extract/api/inc/sdrplay_api*.h /target/usr/include/; \
+        install -m 644 "$lib" /target/usr/lib/; \
+        ln -sf "${lib##*/}" /target/usr/lib/libsdrplay_api.so.3; \
+        ln -sf libsdrplay_api.so.3 /target/usr/lib/libsdrplay_api.so; \
+    fi
 
 # Build SoapySDR 0.8.1 from source (newer than what's in base image)
 RUN git clone --depth 1 -b soapy-sdr-0.8.1 https://github.com/pothosware/SoapySDR.git && \
@@ -42,25 +84,6 @@ RUN git clone --depth 1 https://github.com/ericek111/SoapyMiri.git && \
     cmake -B build -DCMAKE_INSTALL_PREFIX=/target/usr -DCMAKE_BUILD_TYPE=Release && \
     cmake --build build --target install && \
     cd / && rm -rf SoapyMiri
-
-# SDRplay services install (optional)
-# Place the SDRplay API .run installer as 'sdrplay_api.run' in the build context
-# and pass --build-arg INSTALL_SDRPLAY=1 to enable
-ARG INSTALL_SDRPLAY=""
-COPY sdrplay_api.run /tmp/sdrplay_api.run
-RUN if [ -n "$INSTALL_SDRPLAY" ]; then \
-        sh /tmp/sdrplay_api.run --noexec --target sdrplay && \
-        MAJVERS=3 && \
-        DIR=$(dpkg --print-architecture) && \
-        VERS=$(ls sdrplay/${DIR}/libsdrplay_api.so.* | sed 's/.*libsdrplay_api.so.//' | head -1) && \
-        install -m 755 sdrplay/${DIR}/sdrplay_apiService /target/usr/bin/ && \
-        install -m 644 sdrplay/inc/sdrplay_api*.h /target/usr/include/ && \
-        install -m 644 sdrplay/${DIR}/libsdrplay_api.so.${VERS} /target/usr/lib/ && \
-        ln -sf libsdrplay_api.so.${VERS} /target/usr/lib/libsdrplay_api.so.${MAJVERS} && \
-        ln -sf libsdrplay_api.so.${MAJVERS} /target/usr/lib/libsdrplay_api.so && \
-        ldconfig && \
-        rm -rf sdrplay /tmp/sdrplay_api.run ;\
-    fi
 
 # SoapySDRPlay3 from pothosware (requires SDRplay API)
 RUN if [ -f /target/usr/include/sdrplay_api.h ]; then \
@@ -129,7 +152,9 @@ RUN git clone --depth 1 https://github.com/cbassa/strf.git && \
 # Meteor-M2 series demodulator
 # Patched: route batch status to stderr (was stdout, mixing with --stdout symbol data),
 # and don't force quiet in --stdout mode so lock status is visible.
-RUN git clone --depth 1 https://github.com/dbdexter-dev/meteor_demod.git
+RUN git init meteor_demod && cd meteor_demod && \
+    git fetch --depth 1 https://github.com/dbdexter-dev/meteor_demod.git bf8f6eb14b1abd952c7ec46b4a9b6e64d4d4d885 && \
+    git checkout --detach FETCH_HEAD
 
 RUN cd meteor_demod && python3 - << 'PATCH_EOF'
 src = open('main.c').read()
@@ -194,7 +219,9 @@ RUN cd meteor_demod && \
     cd / && rm -rf meteor_demod
 
 # Meteor-M series LRPT decoder
-RUN git clone --depth 1 https://github.com/dbdexter-dev/meteor_decode.git
+RUN git init meteor_decode && cd meteor_decode && \
+    git fetch --depth 1 https://github.com/dbdexter-dev/meteor_decode.git e7ca456ea969dc4834b5544c3789de1dd5d2f663 && \
+    git checkout --detach FETCH_HEAD
 
 RUN cd meteor_decode && python3 - << 'PATCH_EOF'
 cmake = open('CMakeLists.txt').read()
@@ -231,8 +258,8 @@ RUN apt-get update && apt-get install -qy fp-compiler && \
     cd / && rm -rf meteor_decoder
 
 # SatDump CLI (optional, lengthy build)
-ARG BUILD_SATDUMP=""
-RUN if [ -n "$BUILD_SATDUMP" ]; then \
+ARG BUILD_SATDUMP=0
+RUN if [ "$BUILD_SATDUMP" = 1 ]; then \
         git clone --depth 1 https://github.com/antzi/SatDump.git && \
         cd SatDump && \
         CI=1 cmake -B build \
