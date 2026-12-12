@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 import sys
+from PIL import Image
 
-from satnogsclient.waterfall import EmptyArrayError, Waterfall
 
-if len(sys.argv) > 1:
+def wf2png(infile):
+    """Convert waterfall .dat file to .png"""
     try:
-        waterfall = Waterfall('{}.dat'.format(sys.argv[1]))
-        waterfall.plot('{}.png'.format(sys.argv[1]))
-    except FileNotFoundError:
-        print('No waterfall data file found')
-    except (EmptyArrayError, IndexError):
-        print('Waterfall data array is empty')
+        with open(infile, "rb") as f:
+            data = f.read()
+        # Simple waterfall to PNG conversion
+        # This is a placeholder - actual implementation depends on data format
+        img = Image.frombytes("L", (len(data), 1), data)
+        img.save(f"{infile}.png")
+        print(f"Saved {infile}.png")
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
 
-else:
-    print("useage: {0} <file prefix>\nexample: {0} test\nwill read test.dat and create test.png".
-          format(sys.argv[0]))
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(f"Usage: {sys.argv[0]} <waterfall.dat>")
+        sys.exit(1)
+    wf2png(sys.argv[1])

@@ -4,8 +4,13 @@ jq
 libjemalloc2
 libnng1
 libsox3
-libtiff5
+libtiff6
 netcat-openbsd
+psmisc
+python3-pip
 python3-psutil
+socat
 soapyremote-server
+usbutils
 zstd
+imagemagick

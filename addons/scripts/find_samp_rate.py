@@ -23,6 +23,8 @@ def find_samp_rate(baudrate, script="", sps=4, audio_samp_rate=48000):
         return max(4, find_decimation(baudrate, 2, audio_samp_rate)) * baudrate
     elif "_apt" in script:
         return 4 * 4160 * 4
+    elif "_lrpt" in script:
+        return 4 * baudrate
     elif "_ssb" in script:
         return find_decimation(baudrate, 2, audio_samp_rate, sps) * baudrate
     else:  # cw, fm, afsk, etc...

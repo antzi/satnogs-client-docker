@@ -216,6 +216,8 @@ class GrSat(object):
             return max(4, cls.find_decimation(baudrate, 2, audio_samp_rate)) * baudrate
         elif "_apt" in script:
             return 4 * 4160 * 4
+        elif "_lrpt" in script:
+            return 4 * baudrate
         elif "_ssb" in script:
             return cls.find_decimation(baudrate, 2, audio_samp_rate, sps) * baudrate
         else:  # cw, fm, afsk, etc...

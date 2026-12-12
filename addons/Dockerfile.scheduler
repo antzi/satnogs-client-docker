@@ -1,0 +1,17 @@
+###############################################################################
+# Dockerfile for satnogs-auto-scheduler with upstream fixes
+# Patches the TLE/API compatibility issue (KeyError on satellite IDs from
+# network schedule not in local cache, "Search passes for 0 satellites").
+###############################################################################
+
+FROM registry.gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler/satnogs-auto-scheduler:master
+LABEL maintainer="antzi"
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir --upgrade \
+    "git+https://gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler.git"

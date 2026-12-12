@@ -1,7 +1,9 @@
 {
-  "tle_settings": {
-    "urls_to_fetch": [
-      "https://db.satnogs.org/api/tle/?format=3le"
-    ]
-  }
+    "general": {
+        "timezone": "UTC",
+        "plugins_dir": "./plugins",
+        "modules_dir": "./modules"
+    },
+    "satellites": {
+    }
 }

@@ -333,12 +333,18 @@ class ExternalDecode(ImageDecode):
         LOGGER.info(f"Running jy1sat_ssdv")
         try:
             Popen(
-                ["jy1sat_ssdv", self.frame_file, self.image_name],
+                [
+                    "gr_satellites_ssdv",
+                    "--satellite",
+                    "JY1SAT",
+                    self.frame_file,
+                    self.image_name,
+                ],
                 stdout=DEVNULL,
                 stderr=DEVNULL,
             )
         except FileNotFoundError:
-            LOGGER.error(f"Did not find executable jy1sat_ssdv")
+            LOGGER.error(f"Did not find executable gr_satellites_ssdv")
         for f in Path(self.image_name).glob("*.ssdv"):
             f.unlink(missing_ok=True)
 

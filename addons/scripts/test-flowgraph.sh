@@ -29,4 +29,3 @@ echo "Running rx at ${RX_FREQ}, press Ctrl-C to terminate."
 ${BIN} ${ARGS}
 echo "Generating waterfall..."
 wf2png.py test
-

@@ -9,11 +9,13 @@ gnuradio-dev
 jq
 libcurl4-openssl-dev
 libglib2.0-dev
+libjpeg-dev
 libjemalloc-dev
 libnng-dev
 libpng-dev
 librtlsdr-dev
 libsndfile-dev
+libsqlite3-dev
 libsoapysdr-dev
 libsox-dev
 libssl-dev

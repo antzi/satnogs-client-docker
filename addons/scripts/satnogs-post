@@ -5,6 +5,59 @@ grsat.py stop "$@"
 satdump.sh stop "$@"
 meteor.sh stop "$@"
 iq_dump_rename.sh "$@"
+
+# --- Post-observation diagnostics ---
+ID="$1"
+echo "[diag] === Meteor/debug diagnostic for obs $ID ==="
+
+# Check kernel UDP stats for the flowgraph dump and the meteor wideband sink
+: "${UDP_DUMP_PORT:=57356}"
+: "${UDP_READ_PORT2:=$((UDP_DUMP_PORT + 2))}"
+if [ -f /proc/net/udp ]; then
+  for port in "$UDP_DUMP_PORT" "$UDP_READ_PORT2"; do
+    HEX_PORT=$(printf '%04X' "$port")
+    LINE=$(grep ":$HEX_PORT" /proc/net/udp || true)
+    if [ -n "$LINE" ]; then
+      echo "[diag] Kernel UDP $port: $LINE"
+    else
+      echo "[diag] Kernel UDP $port: (no socket bound)"
+    fi
+  done
+else
+  echo "[diag] /proc/net/udp not available"
+fi
+
+# Check pipeline output
+METEOR_LOG="/tmp/.satnogs/data/meteor_${ID}.log"
+if [ -f "$METEOR_LOG" ]; then
+  echo "[diag] --- meteor log $METEOR_LOG ---"
+  tail -3 "$METEOR_LOG"
+  PKTS_ZERO=$(grep -c 'pkts=0' "$METEOR_LOG" || true)
+  PKTS_OK=$(grep -c 'pkts=[1-9]' "$METEOR_LOG" || true)
+  echo "[diag] pipeline intervals: ${PKTS_ZERO} empty, ${PKTS_OK} with data"
+else
+  echo "[diag] (no meteor log)"
+fi
+IMAGE="/tmp/.satnogs/data/data_${ID}_*.png"
+LS_IMG=$(ls -la $IMAGE 2>/dev/null || echo "(no image file)")
+echo "[diag] $LS_IMG"
+
+# Demod/decode logs (lock status, MPDU progress)
+DEMOD_LOG="/tmp/.satnogs/data/meteor_demod_${ID}.log"
+DECODE_LOG="/tmp/.satnogs/data/meteor_decode_${ID}.log"
+if [ -f "$DEMOD_LOG" ]; then
+  echo "[diag] --- meteor_demod log $DEMOD_LOG ---"
+  tail -3 "$DEMOD_LOG"
+else
+  echo "[diag] (no meteor_demod log)"
+fi
+if [ -f "$DECODE_LOG" ]; then
+  echo "[diag] --- meteor_decode log $DECODE_LOG ---"
+  tail -3 "$DECODE_LOG"
+else
+  echo "[diag] (no meteor_decode log)"
+fi
+
 bandscan.sh start
 direwolf.sh start
 rotor-park.sh
