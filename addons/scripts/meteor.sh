@@ -25,10 +25,10 @@ IMAGE="$SATNOGS_OUTPUT_PATH/data_${ID}_${DATE}.png"
 SATNAME=$(echo "$TLE" | jq .tle0 | sed -e 's/ /_/g' | sed -e 's/[^A-Za-z0-9._-]//g')
 NORAD=$(echo "$TLE" | jq .tle2 | awk '{print $2}')
 
-if [ "${CMD^^}" == "START" ]; then
+if [[ "${CMD^^}" == START && "$SCRIPT" == satnogs_lrpt.py ]]; then
   if [ -z ${METEOR_NORAD+x} ] || [[ " ${METEOR_NORAD} " =~ .*\ ${NORAD}\ .* ]]; then
     echo "$PRG: $ID, Norad: $NORAD, Name: $SATNAME, Script: $SCRIPT"
-    if [ -z "$UDP_DUMP_HOST" ]; then
+    if [ -z "${UDP_DUMP_HOST:-}" ]; then
       echo "Warning: UDP_DUMP_HOST not set, no data will be sent to the demod"
     fi
     SAMP=$(find_samp_rate.py "$BAUD" "$SCRIPT")
