@@ -190,8 +190,6 @@ class ReadinessIntegrationTests(unittest.TestCase):
     def test_stop_waits_for_detached_descendants_and_keeps_unrelated_process(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            env = dict(os.environ, SATNOGS_APP_PATH=directory)
-            helper = SCRIPTS / 'sdr-aux.py'
             unrelated = subprocess.Popen(['sleep', '30'])
             self.addCleanup(unrelated.wait, 2)
             self.addCleanup(unrelated.terminate)
@@ -205,9 +203,18 @@ if os.fork() == 0:
     time.sleep(30)
 ''')
             child_file = work / 'child.pid'
-            subprocess.run([helper, 'start', 'bandscan', '4', sys.executable, wrapper, child_file,
-                            '--', 'cat'], env=env, stdout=subprocess.DEVNULL, check=True, timeout=3)
-            self.addCleanup(subprocess.run, [helper, 'stop', 'bandscan'], env=env, timeout=3)
+            decoder = work / 'rffft'
+            decoder.write_text('#!/bin/sh\nexec cat >/dev/null\n')
+            decoder.chmod(0o755)
+            env = dict(os.environ, PATH=f'{work}:{SCRIPTS}:{os.environ["PATH"]}',
+                       SATNOGS_APP_PATH=directory, SATNOGS_SOAPY_RX_DEVICE='driver=mock',
+                       SATNOGS_ANTENNA='RX', BANDSCAN_ENABLE='True', BANDSCAN_FREQ='137900000',
+                       BANDSCAN_SAMPLERATE='48000', BANDSCAN_DIR=directory,
+                       BANDSCAN_BIN=f'{sys.executable} {wrapper} {child_file} --')
+            bandscan = SCRIPTS / 'bandscan.sh'
+            subprocess.run([bandscan, 'start'], env=env, stdout=subprocess.DEVNULL,
+                           check=True, timeout=3)
+            self.addCleanup(subprocess.run, [bandscan, 'stop'], env=env, timeout=3)
             state = work / 'bandscan.pid'
             deadline = time.monotonic() + 2
             while not child_file.exists() and time.monotonic() < deadline:
@@ -215,7 +222,7 @@ if os.fork() == 0:
             pids = [json.loads(state.read_text())['supervisor'], int(child_file.read_text())]
             processes = [os.pidfd_open(pid) for pid in pids]
             self.addCleanup(lambda: [os.close(fd) for fd in processes])
-            subprocess.run([helper, 'stop', 'bandscan'], env=env, check=True, timeout=3)
+            subprocess.run([bandscan, 'stop'], env=env, check=True, timeout=3)
             self.assertCountEqual(select.select(processes, [], [], 0)[0], processes)
             self.assertIsNone(unrelated.poll())
             self.assertFalse(state.exists())
