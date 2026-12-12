@@ -110,6 +110,10 @@ src = src.replace(anchor, anchor + """        if self.mode == 'LRPT':
                 return
 
 """)
+# The client's optional gr-satellites runner also consumes the standard UDP tap.
+anchor = '        if settings.GR_SATELLITES_ENABLED:\n'
+assert src.count(anchor) == 1, 'observer.py: gr-satellites gate anchor missing'
+src = src.replace(anchor, "        if settings.GR_SATELLITES_ENABLED and self.mode != 'LRPT':\n")
 with open(obs, 'w') as f:
     f.write(src)
 print("  patched observer.py")

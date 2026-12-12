@@ -16,6 +16,7 @@ def replace(old, new):
     source = source.replace(old, new)
 
 
+replace('import sys\n', 'import sys\nfrom lrpt_udp_port import wideband_port\n')
 replace('class satnogs_fm(gr.top_block):', 'class satnogs_lrpt(gr.top_block):')
 replace('def main(top_block_cls=satnogs_fm,', 'def main(top_block_cls=satnogs_lrpt,')
 replace('def __init__(self, antenna=', 'def __init__(self, baudrate, antenna=')
@@ -36,7 +37,7 @@ replace(doppler, doppler + '\n' + doppler.replace('_compensation_0', '_compensat
 
 udp = '        self.network_udp_sink_0_0 = network.udp_sink(gr.sizeof_gr_complex, 1, udp_dump_host, udp_dump_port, 0, 1472, False)'
 replace(udp, udp + '\n' + udp.replace('_sink_0_0', '_sink_1')
-        .replace('udp_dump_port,', 'udp_dump_port + 2,'))
+        .replace('udp_dump_port,', 'wideband_port(udp_dump_port),'))
 replace('satnogs.waterfall_sink(audio_samp_rate,', 'satnogs.waterfall_sink(lrpt_samp_rate,')
 source_connection = '        self.connect((self.soapy_source_0_0, 0), (self.satnogs_doppler_compensation_0, 0))'
 replace(source_connection, source_connection + '\n' + source_connection.replace('_compensation_0', '_compensation_1')

@@ -12,9 +12,12 @@ echo "[diag] === Meteor/debug diagnostic for obs $ID ==="
 
 # Check kernel UDP stats for the flowgraph dump and the meteor wideband sink
 : "${UDP_DUMP_PORT:=57356}"
-: "${UDP_READ_PORT2:=$((UDP_DUMP_PORT + 2))}"
+LRPT_UDP_PORT=
+if [[ "$6" == satnogs_lrpt.py ]]; then
+  LRPT_UDP_PORT=$(lrpt_udp_port.py "$UDP_DUMP_PORT")
+fi
 if [ -f /proc/net/udp ]; then
-  for port in "$UDP_DUMP_PORT" "$UDP_READ_PORT2"; do
+  for port in "$UDP_DUMP_PORT" ${LRPT_UDP_PORT:+"$LRPT_UDP_PORT"}; do
     HEX_PORT=$(printf '%04X' "$port")
     LINE=$(grep ":$HEX_PORT" /proc/net/udp || true)
     if [ -n "$LINE" ]; then

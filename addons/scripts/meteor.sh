@@ -14,11 +14,9 @@ SCRIPT="$7"  # $7 script name, satnogs_bpsk.py
 # default values
 : "${METEOR_NORAD:=57166 59051 60203}"
 : "${UDP_DUMP_PORT:=57356}"
-: "${UDP_READ_PORT2:=$((UDP_DUMP_PORT + 2))}"
 : "${SATNOGS_APP_PATH:=/tmp/.satnogs}"
 : "${SATNOGS_OUTPUT_PATH:=/tmp/.satnogs/data}"
 
-METEOR_UDP_PORT=$UDP_READ_PORT2
 PRG="Meteor demod+decode"
 METEOR_PID="$SATNOGS_APP_PATH/meteor_$SATNOGS_STATION_ID.pid"
 IMAGE="$SATNOGS_OUTPUT_PATH/data_${ID}_${DATE}.png"
@@ -31,11 +29,8 @@ if [[ "${CMD^^}" == START && "$SCRIPT" == satnogs_lrpt.py ]]; then
     if [ -z "${UDP_DUMP_HOST:-}" ]; then
       echo "Warning: UDP_DUMP_HOST not set, no data will be sent to the demod"
     fi
+    METEOR_UDP_PORT=$(lrpt_udp_port.py "$UDP_DUMP_PORT")
     SAMP=$(find_samp_rate.py "$BAUD" "$SCRIPT")
-    if [ -z "$SAMP" ]; then
-        SAMP=144000
-        echo "WARNING: find_samp_rate.py did not return valid sample rate!"
-    fi
     SYMRATE=$BAUD
     if [ ${SYMRATE} == 80000 ]; then
       INTERLACE="--int"
