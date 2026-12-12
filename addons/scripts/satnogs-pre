@@ -1,84 +1,12 @@
 #!/bin/bash
 # SATNOGS_PRE_OBSERVATION_SCRIPT="satnogs-pre {{ID}} {{FREQ}} {{TLE}} {{TIMESTAMP}} {{BAUD}} {{SCRIPT_NAME}}"
 
-# Ensure a healthy sdrplay_apiService is up and actually responsive before
-# the observation. Concerns:
-#   - a service that crashed (libusb mutex assertion) must be restarted;
-#   - a freshly started service needs time to bind its IPC socket/shmem, so
-#     checking only for a running process is not enough (the client's
-#     sdrplay_api_Open would race it and fail);
-#   - an already-healthy service must NOT be killed every observation (that
-#     re-introduces the cold-start race).
-readiness_probe() {
-  python3 - <<'PY'
-import ctypes
-import glob
-import os
-
-for name in ("libsdrplay_api.so.3", "libsdrplay_api.so.3.15", "libsdrplay_api.so"):
-    try:
-        lib = ctypes.CDLL(name)
-        break
-    except OSError:
-        continue
-else:
-    for path in glob.glob("/usr/lib/*/libsdrplay_api.so*") + glob.glob("/usr/lib/libsdrplay_api.so*"):
-        try:
-            lib = ctypes.CDLL(path)
-            break
-        except OSError:
-            continue
-    else:
-        print("WARNING: libsdrplay_api not found, cannot probe service readiness", file=__import__("sys").stderr)
-        raise SystemExit(0)
-
-rc = lib.sdrplay_api_Open()
-if rc == 0:
-    lib.sdrplay_api_Close()
-raise SystemExit(0 if rc == 0 else 1)
-PY
-}
-
-ensure_sdrplay_service() {
-  if ! command -v sdrplay_apiService >/dev/null 2>&1; then
-    return 0
-  fi
-
-  if pgrep -f "sdrplay_apiService" >/dev/null 2>&1 && readiness_probe; then
-    echo "sdrplay_apiService already running and healthy"
-    return 0
-  fi
-
-  # either not running or unresponsive: (re)start and wait until responsive
-  pgrep -f "sdrplay_apiService" >/dev/null 2>&1 && {
-    echo "sdrplay_apiService unresponsive - restarting it"
-    pkill -f "sdrplay_apiService" 2>/dev/null || true
-    # give the old service time to release the USB device
-    sleep 2
-  }
-
-  sdrplay_apiService &
-  for _ in $(seq 1 30); do
-    sleep 1
-    if pgrep -f "sdrplay_apiService" >/dev/null 2>&1 && readiness_probe; then
-      echo "sdrplay_apiService is up"
-      return 0
+if [[ "${SATNOGS_RECEIVER_PRECHECKED:-}" != 1 ]]; then
+    if ! check-sdr.sh --observation "$SATNOGS_SOAPY_RX_DEVICE"; then
+        echo "Observation $1 aborted: receiver preparation failed" >&2
+        exit 1
     fi
-  done
-
-  echo "WARNING: sdrplay_apiService not ready" >&2
-  return 1
-}
-
-ensure_sdrplay_service
-
-bandscan.sh stop
-direwolf.sh stop
-
-# Port configuration (defaults; meteor reads the wideband sink on +2)
-: "${UDP_DUMP_PORT:=57356}"
-: "${UDP_READ_PORT2:=$((UDP_DUMP_PORT + 2))}"
-export UDP_READ_PORT2
+fi
 
 grsat.py start "$@"
 satdump.sh start "$@"

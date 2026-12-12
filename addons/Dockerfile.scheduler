@@ -4,7 +4,7 @@
 # network schedule not in local cache, "Search passes for 0 satellites").
 ###############################################################################
 
-FROM registry.gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler/satnogs-auto-scheduler:master
+FROM registry.gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler/satnogs-auto-scheduler:master@sha256:9a1274facce41e2993ce3c342ebb1eae379bde07f2f998619ec08e5c729c1b93
 LABEL maintainer="antzi"
 
 USER root
@@ -13,5 +13,6 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 
+ARG SCHEDULER_REV=075d5ce746616ea2c501a0b9e04335ef50158b15
 RUN pip install --no-cache-dir --upgrade \
-    "git+https://gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler.git"
+    "git+https://gitlab.com/librespacefoundation/satnogs/satnogs-auto-scheduler.git@${SCHEDULER_REV}"

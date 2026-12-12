@@ -13,11 +13,24 @@ flagged as **session changes**.
 
 ---
 
+## Unreleased
+
+- Reserve LRPT UDP decoding for Meteor. Both gr-satellites paths skip LRPT. The generated flowgraph and Meteor share the `UDP_READ_PORT2` override or default to `UDP_DUMP_PORT + 2`.
+- Stop managed auxiliary descendants before opening any SDR receiver. Confirm a transient SDRplay probe timeout before restarting the service and allow bounded per-probe and overall timeout settings.
+
+- Gate SDRplay observations on USB node access, a responsive API service, and a successful Soapy probe of the selected receiver. Stop and wait for managed auxiliaries first. Attempt at most one service recovery within the observation-start budget.
+- Mount the USB bus dynamically in the Compose examples. Keep the USB character-device rule and existing station configuration.
+- Route LRPT through the dedicated executable `satnogs_lrpt.py`. Record CS16 IQ from the wideband Doppler path at 288 kS/s for 72 kbaud or 320 kS/s for 80 kbaud. Preserve the narrowband FM path and the IQ naming controls.
+- Use a local BuildKit secret for optional SDRplay installation. Default to local builds and require explicit publish mode. Pin the base indexes, scheduler source and patched Meteor tools.
+- Added mocked recovery and build tests plus image-patch tests using synthetic IQ. Built both amd64 images locally without SDRplay or SatDump. Receiver hotplug, RF observations and Meteor image reception remain field checks.
+
+The sections below describe the baseline import and its historical field observations.
+
 ## 1. Platform / base image
 
 | Change | Motivation |
 |---|---|
-| Debian trixie base, `libtiff6`, updated builder/client package sets | Move the base off bookworm; the pinned addons needed newer libraries. Builder deps include `gnuradio-dev`, `libsoapysdr-dev`, USB/serial tooling; client deps include `direwolf`, `soapyremote-server`, `imagemagick`, `netcat-openbsd`, `zstd` |
+| `libtiff6` and updated builder/client package sets | The validated pinned client base is Debian bookworm. Builder deps include `gnuradio-dev`, `libsoapysdr-dev`, USB/serial tooling; client deps include `direwolf`, `soapyremote-server`, `imagemagick`, `netcat-openbsd`, `zstd` |
 | Normalize the `satnogs-client` user to UID/GID 999 | The base image may use a different UID, and a conflicting group (e.g. `systemd-journal`, which historically owns GID 999) may already exist. Step walks conflicting groups to another free GID and re-chowns the filesystem so the persistent `/var/lib/satnogs-client` volume and runtime user always agree on ownership |
 | Purge system `python3-matplotlib` | Its old `Axes3D`/`matplotlib.backends.backend_agg` symbols clash with the pipx venv copy of matplotlib and crash the client's waterfall plotting on import |
 | `HOME`/`MPLCONFIGDIR`/`XDG_CACHE_HOME` → `/var/lib/satnogs-client/.cache` + pre-created `matplotlib`/`fontconfig` dirs | The client writes an FFTW wisdom lockfile and matplotlib/fontconfig caches; under the container default these landed in an unwritable home and broke plotting/processing |
@@ -53,7 +66,9 @@ set for mode-Unknown tops out at 2e6 (2.048e6 needs tuner mode ST).
 Nothing in the image needed to change for this; 2e6 comfortably carries the
 ~160 kHz LRPT band and is confirmed accepted by the RSPduo.
 
-## 3. LRPT client support (build-time Python patches)
+## 3. LRPT client support (build-time Python patches) — superseded
+
+The original LRPT-to-FM routing and `has_baudrate: False` entry below are historical. The current dispatcher selects the dedicated LRPT flowgraph and forwards baudrate.
 
 The upstream client has no LRPT mode. One `RUN` block patches six files; each
 is traceable to a failure mode of the meteor pipeline:
@@ -80,7 +95,7 @@ is traceable to a failure mode of the meteor pipeline:
 | `aptdec` | NOAA APT imagery |
 | SatDump (optional, headless CLI, `-DBUILD_GUI=OFF`, scripting plugin) | General-purpose decoder for manual/deep processing |
 
-## 5. `satnogs_fm.py` — wideband LRPT tap (image patch, part pre-existing)
+## 5. `satnogs_fm.py` — wideband LRPT tap (image patch, part pre-existing) — superseded
 
 The stock flowgraph taps **doppler-corrected audio** (`doppler_compensation_0`
 at 48 kHz) for the UDP wiretap, the waterfall and the demod path — 48 kHz cannot
@@ -111,7 +126,9 @@ carry the ~160 kHz LRPT OQPSK band used by `meteor_demod`.
     `start()`, so sharing one object would have opened the rig twice (and the
     second `rigctl` param set mirrors `rig_pathname`).
 
-## 6. SDRplay service reliability (`scripts/satnogs-pre`) — **session change**
+## 6. SDRplay service reliability (`scripts/satnogs-pre`) — superseded
+
+The hook-based recovery below is historical. The observer now owns the bounded receiver gate, including auxiliary release and the Soapy receiver probe.
 
 Second field failure, on 4094 obs 14765430: `sdrplay_api_Open() Error:
 sdrplay_api_Fail`, `shm_open: No such file or directory`, then `RuntimeError:
