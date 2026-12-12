@@ -13,11 +13,21 @@ flagged as **session changes**.
 
 ---
 
+## Unreleased
+
+- Gate SDRplay observations on USB node access, a responsive API service, and a successful Soapy probe of the selected receiver. Stop and wait for managed auxiliaries first. Attempt at most one service recovery within the observation-start budget.
+- Mount the USB bus dynamically in the Compose examples. Keep the USB character-device rule and existing station configuration.
+- Route LRPT through the dedicated executable `satnogs_lrpt.py`. Record CS16 IQ from the wideband Doppler path at 288 kS/s for 72 kbaud or 320 kS/s for 80 kbaud. Preserve the narrowband FM path and the IQ naming controls.
+- Use a local BuildKit secret for optional SDRplay installation. Default to local builds and require explicit publish mode. Pin the base indexes, scheduler source and patched Meteor tools.
+- Added mocked recovery and build tests plus image-patch tests using synthetic IQ. Built both amd64 images locally without SDRplay or SatDump. Receiver hotplug, RF observations and Meteor image reception remain field checks.
+
+The sections below describe the baseline import and its historical field observations.
+
 ## 1. Platform / base image
 
 | Change | Motivation |
 |---|---|
-| Debian trixie base, `libtiff6`, updated builder/client package sets | Move the base off bookworm; the pinned addons needed newer libraries. Builder deps include `gnuradio-dev`, `libsoapysdr-dev`, USB/serial tooling; client deps include `direwolf`, `soapyremote-server`, `imagemagick`, `netcat-openbsd`, `zstd` |
+| `libtiff6` and updated builder/client package sets | The validated pinned client base is Debian bookworm. Builder deps include `gnuradio-dev`, `libsoapysdr-dev`, USB/serial tooling; client deps include `direwolf`, `soapyremote-server`, `imagemagick`, `netcat-openbsd`, `zstd` |
 | Normalize the `satnogs-client` user to UID/GID 999 | The base image may use a different UID, and a conflicting group (e.g. `systemd-journal`, which historically owns GID 999) may already exist. Step walks conflicting groups to another free GID and re-chowns the filesystem so the persistent `/var/lib/satnogs-client` volume and runtime user always agree on ownership |
 | Purge system `python3-matplotlib` | Its old `Axes3D`/`matplotlib.backends.backend_agg` symbols clash with the pipx venv copy of matplotlib and crash the client's waterfall plotting on import |
 | `HOME`/`MPLCONFIGDIR`/`XDG_CACHE_HOME` → `/var/lib/satnogs-client/.cache` + pre-created `matplotlib`/`fontconfig` dirs | The client writes an FFTW wisdom lockfile and matplotlib/fontconfig caches; under the container default these landed in an unwritable home and broke plotting/processing |

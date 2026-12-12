@@ -1,13 +1,20 @@
 #!/bin/bash
 
 # The observer supplies the device selected for this observation's frequency.
-if [[ "$1" == --observation ]]; then
+if [[ "$1" == --observation || "$1" == --warmup ]]; then
     device="$2"
     if [[ ! "$device" =~ (^|,)[[:space:]]*driver[[:space:]]*=[[:space:]]*sdrplay[[:space:]]*(,|$) ]]; then
         exit 0
     fi
-    bandscan.sh stop || exit 1
-    direwolf.sh stop || exit 1
+    if [[ "$1" == --observation ]]; then
+        stopped=0
+        bandscan.sh stop || stopped=1
+        direwolf.sh stop || stopped=1
+        if (( stopped )); then
+            echo 'SDRplay readiness failed: an auxiliary SDR process did not stop' >&2
+            exit 1
+        fi
+    fi
     exec timeout -k 0.2s 10.5s sdrplay-ready.py "$device"
 fi
 
