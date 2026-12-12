@@ -150,7 +150,7 @@ class ImagePatchTests(unittest.TestCase):
                                 run_rot=Mock(), run_rig=Mock())
         namespace['observe'](radio)
         commands.run.assert_called_once_with(['check-sdr.sh', '--observation', radio.rx_device],
-                                             check=True, timeout=16)
+                                             check=True, timeout=36)
         commands.call.assert_not_called()
         radio.run_rot.assert_not_called()
         radio.run_rig.assert_not_called()

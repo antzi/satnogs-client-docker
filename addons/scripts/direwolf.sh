@@ -20,6 +20,6 @@ if [ "${1^^}" == "START" ]; then
     echo "Starting direwolf"
     read -r -a receiver <<< "$SDR_BIN"
     read -r -a decoder <<< "$DIREWOLF_BIN"
-    exec sdr-aux.py start direwolf "${receiver[@]}" -d "$SATNOGS_SOAPY_RX_DEVICE" -a "$SATNOGS_ANTENNA" -p "$SATNOGS_PPM_ERROR" -g "$SATNOGS_RF_GAIN" -f "$DIREWOLF_FREQ" -s "$DIREWOLF_SAMPLERATE" - \
-    -- "${decoder[@]}" -c "$DIREWOLF_CONF" -r "$DIREWOLF_SAMPLERATE" -D 1 -t 0
+    receiver+=(-d "$SATNOGS_SOAPY_RX_DEVICE" -a "$SATNOGS_ANTENNA" -p "$SATNOGS_PPM_ERROR" -g "$SATNOGS_RF_GAIN" -f "$DIREWOLF_FREQ" -s "$DIREWOLF_SAMPLERATE" -)
+    exec sdr-aux.py start direwolf "${#receiver[@]}" "${receiver[@]}" "${decoder[@]}" -c "$DIREWOLF_CONF" -r "$DIREWOLF_SAMPLERATE" -D 1 -t 0
 fi

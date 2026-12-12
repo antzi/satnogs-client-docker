@@ -35,15 +35,15 @@ if [ "${1^^}" == "START" ]; then
     mkdir -p "$SAVEDIR" "$SATNOGS_APP_PATH"
     INDEX=$(find "$SAVEDIR" -mindepth 1 -maxdepth 1 -type f | wc -l)
     read -r -a receiver <<< "$BANDSCAN_BIN"
-    exec sdr-aux.py start bandscan "${receiver[@]}" -d "$SATNOGS_SOAPY_RX_DEVICE" \
+    receiver+=(-d "$SATNOGS_SOAPY_RX_DEVICE" \
                   -a "$SATNOGS_ANTENNA" \
                   -p "$SATNOGS_PPM_ERROR" \
                   -g "$SATNOGS_RF_GAIN" \
                   -t "$SATNOGS_OTHER_SETTINGS" \
                   -s "$BANDSCAN_SAMPLERATE" \
                   -f "$BANDSCAN_FREQ" \
-                  -F "$BANDSCAN_OUTPUT_FORMAT" - \
-    -- rffft -q \
+                  -F "$BANDSCAN_OUTPUT_FORMAT" -)
+    exec sdr-aux.py start bandscan "${#receiver[@]}" "${receiver[@]}" rffft -q \
             -f "$BANDSCAN_FREQ" \
             -s "$BANDSCAN_SAMPLERATE" \
             -F "$BANDSCAN_INPUT_FORMAT" \

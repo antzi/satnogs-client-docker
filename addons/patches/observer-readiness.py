@@ -11,7 +11,7 @@ anchor = '        if settings.SATNOGS_PRE_OBSERVATION_SCRIPT is not None:\n'
 assert source.count(anchor) == 1, 'observer.py: pre-observation hook anchor changed'
 source = source.replace(anchor, '''        try:
             subprocess.run(['check-sdr.sh', '--observation', self.rx_device],
-                           check=True, timeout=16)
+                           check=True, timeout=36)
         except (OSError, subprocess.SubprocessError) as error:
             LOGGER.error('Observation %s aborted during receiver readiness: %s',
                          self.observation_id, error)
@@ -25,7 +25,7 @@ source = source.replace(anchor, '''        try:
 anchor = '                subprocess.call(pre_script)\n'
 assert source.count(anchor) == 1, 'observer.py: pre-observation call anchor changed'
 source = source.replace(anchor, '''                subprocess.call(pre_script, env=dict(os.environ,
-                                                     SATNOGS_SDRPLAY_PRECHECKED='1',
+                                                     SATNOGS_RECEIVER_PRECHECKED='1',
                                                      SATNOGS_SOAPY_RX_DEVICE=self.rx_device))
 ''')
 compile(source, str(observer), 'exec')

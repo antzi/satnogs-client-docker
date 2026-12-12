@@ -1,21 +1,12 @@
 #!/bin/bash
 # SATNOGS_PRE_OBSERVATION_SCRIPT="satnogs-pre {{ID}} {{FREQ}} {{TLE}} {{TIMESTAMP}} {{BAUD}} {{SCRIPT_NAME}}"
 
-if [[ "${SATNOGS_SDRPLAY_PRECHECKED:-}" != 1 ]]; then
+if [[ "${SATNOGS_RECEIVER_PRECHECKED:-}" != 1 ]]; then
     if ! check-sdr.sh --observation "$SATNOGS_SOAPY_RX_DEVICE"; then
-        echo "Observation $1 aborted: SDRplay receiver is unavailable" >&2
+        echo "Observation $1 aborted: receiver preparation failed" >&2
         exit 1
     fi
 fi
-
-# The observer already stops these for SDRplay. Other receivers use the hook.
-bandscan.sh stop || exit 1
-direwolf.sh stop || exit 1
-
-# Port configuration (defaults; meteor reads the wideband sink on +2)
-: "${UDP_DUMP_PORT:=57356}"
-: "${UDP_READ_PORT2:=$((UDP_DUMP_PORT + 2))}"
-export UDP_READ_PORT2
 
 grsat.py start "$@"
 satdump.sh start "$@"

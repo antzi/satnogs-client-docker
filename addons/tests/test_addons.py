@@ -91,10 +91,20 @@ class RecoveryTests(unittest.TestCase):
         self.recover()
         self.assertEqual(self.calls[:4], ['--usb', '--api', 'stop', 'start'])
 
-    def test_api_timeout_recovers(self):
+    def test_transient_api_timeout_does_not_restart(self):
         self.status['--api'] = [124, 0]
         self.recover()
+        self.spawn.assert_not_called()
+
+    def test_repeated_api_timeout_recovers(self):
+        self.status['--api'] = [124, 124, 0]
+        self.recover()
         self.spawn.assert_called_once()
+
+    def test_transient_soapy_timeout_does_not_restart(self):
+        self.status['soapy'] = [124, 0]
+        self.recover()
+        self.spawn.assert_not_called()
 
     def test_missing_library(self):
         self.status['--api'] = [ready.MISSING_LIBRARY]
@@ -156,24 +166,71 @@ class ReadinessIntegrationTests(unittest.TestCase):
             result = subprocess.run([SCRIPTS / 'check-sdr.sh', '--observation', 'driver=rtlsdr'],
                                     env=env, timeout=3)
             self.assertEqual(result.returncode, 0)
-            self.assertFalse(log.exists())
+            self.assertEqual(log.read_text().splitlines(), ['bandscan.sh stop', 'direwolf.sh stop'])
+            log.write_text('')
             subprocess.run([SCRIPTS / 'check-sdr.sh', '--observation', 'serial=42,driver=sdrplay'],
                            env=env, check=True, timeout=3)
             self.assertEqual(log.read_text().splitlines(), ['bandscan.sh stop', 'direwolf.sh stop',
                                                           'sdrplay-ready.py serial=42,driver=sdrplay'])
 
-    def test_stop_waits_for_both_auxiliary_processes(self):
+    def test_timeouts_are_validated(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(ready.configured_timeouts(), (10, 1, 2))
+        with patch.dict(os.environ, dict(SDRPLAY_RECOVERY_TIMEOUT='24', SDRPLAY_API_TIMEOUT='4',
+                                        SDRPLAY_SOAPY_TIMEOUT='6'), clear=True):
+            self.assertEqual(ready.configured_timeouts(), (24, 4, 6))
+        invalid_cases = ({'SDRPLAY_RECOVERY_TIMEOUT': '31'}, {'SDRPLAY_API_TIMEOUT': 'NaN'},
+                         {'SDRPLAY_SOAPY_TIMEOUT': '0'}, {'SDRPLAY_SOAPY_TIMEOUT': '2.5'},
+                         {'SDRPLAY_RECOVERY_TIMEOUT': '5', 'SDRPLAY_SOAPY_TIMEOUT': '8'})
+        for options in invalid_cases:
+            with self.subTest(options=options), patch.dict(os.environ, options, clear=True):
+                with self.assertRaises(ValueError):
+                    ready.configured_timeouts()
+
+    def test_stop_waits_for_detached_descendants_and_keeps_unrelated_process(self):
         with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
             env = dict(os.environ, SATNOGS_APP_PATH=directory)
             helper = SCRIPTS / 'sdr-aux.py'
-            subprocess.run([helper, 'start', 'bandscan', 'sleep', '30', '--', 'cat'],
-                           env=env, stdout=subprocess.DEVNULL, check=True, timeout=2)
-            state = Path(directory) / 'bandscan.pid'
-            processes = [os.pidfd_open(pid) for pid, _ in json.loads(state.read_text())]
+            unrelated = subprocess.Popen(['sleep', '30'])
+            self.addCleanup(unrelated.wait, 2)
+            self.addCleanup(unrelated.terminate)
+            wrapper = work / 'receiver.py'
+            wrapper.write_text('''import os, signal, sys, time
+from pathlib import Path
+if os.fork() == 0:
+    os.setsid()
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    Path(sys.argv[1]).write_text(str(os.getpid()))
+    time.sleep(30)
+''')
+            child_file = work / 'child.pid'
+            subprocess.run([helper, 'start', 'bandscan', '4', sys.executable, wrapper, child_file,
+                            '--', 'cat'], env=env, stdout=subprocess.DEVNULL, check=True, timeout=3)
+            self.addCleanup(subprocess.run, [helper, 'stop', 'bandscan'], env=env, timeout=3)
+            state = work / 'bandscan.pid'
+            deadline = time.monotonic() + 2
+            while not child_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            pids = [json.loads(state.read_text())['supervisor'], int(child_file.read_text())]
+            processes = [os.pidfd_open(pid) for pid in pids]
             self.addCleanup(lambda: [os.close(fd) for fd in processes])
-            subprocess.run([helper, 'stop', 'bandscan'], env=env, check=True, timeout=2)
+            subprocess.run([helper, 'stop', 'bandscan'], env=env, check=True, timeout=3)
             self.assertCountEqual(select.select(processes, [], [], 0)[0], processes)
+            self.assertIsNone(unrelated.poll())
             self.assertFalse(state.exists())
+
+
+    def test_unconfirmed_supervisor_exit_is_not_treated_as_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'bandscan.pid'
+            state.write_text(json.dumps({'supervisor': os.getpid(), 'started': '0'}))
+            env = dict(os.environ, SATNOGS_APP_PATH=directory)
+            result = subprocess.run([SCRIPTS / 'sdr-aux.py', 'stop', 'bandscan'], env=env,
+                                    capture_output=True, text=True, timeout=3)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('exited without confirming release', result.stderr)
+            self.assertTrue(state.exists())
 
 
 class BuildTests(unittest.TestCase):

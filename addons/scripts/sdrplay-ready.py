@@ -16,6 +16,25 @@ from pathlib import Path
 MISSING_LIBRARY = 2
 
 
+def timeout_setting(name, default, minimum, maximum):
+    value = os.environ.get(name) or str(default)
+    if not value.isascii() or not value.isdecimal() or len(value) > 2:
+        raise ValueError(f'{name} must be a whole number from {minimum} to {maximum} seconds')
+    seconds = int(value)
+    if not minimum <= seconds <= maximum:
+        raise ValueError(f'{name} must be from {minimum} to {maximum} seconds')
+    return seconds
+
+
+def configured_timeouts():
+    recovery = timeout_setting('SDRPLAY_RECOVERY_TIMEOUT', 10, 5, 30)
+    api = timeout_setting('SDRPLAY_API_TIMEOUT', 1, 1, 5)
+    soapy = timeout_setting('SDRPLAY_SOAPY_TIMEOUT', 2, 1, 8)
+    if recovery < 1 + api + soapy:
+        raise ValueError('SDRPLAY_RECOVERY_TIMEOUT must cover the USB, API and Soapy probes')
+    return recovery, api, soapy
+
+
 def api_probe(open_service):
     for name in ('libsdrplay_api.so.3', 'libsdrplay_api.so'):
         try:
@@ -94,12 +113,13 @@ def stop_service(service, deadline):
         return not pending and not any(service_pids(service))
 
 
-def ensure_sdrplay_service(device, deadline):
+def ensure_sdrplay_service(device, deadline, api_timeout=1, soapy_timeout=2):
     executable = shutil.which('sdrplay_apiService')
     if executable is None:
         raise RuntimeError('sdrplay_apiService is missing. Build with INSTALL_SDRPLAY=1.')
     service = Path(executable).resolve()
     restarted = False
+    confirmation_used = False
     failure = 'readiness budget exhausted'
     while time.monotonic() < deadline:
         if probe([sys.executable, __file__, '--usb'], deadline, 1) != 0:
@@ -108,11 +128,12 @@ def ensure_sdrplay_service(device, deadline):
             running = any(service_pids(service))
             # Even without a service, validate that the API loads before starting it.
             api_status = probe([sys.executable, __file__, '--api' if running else '--library'],
-                               deadline, 1)
+                               deadline, api_timeout)
             if api_status == MISSING_LIBRARY:
                 raise RuntimeError('SDRplay API library is missing or unloadable')
+            soapy_status = None
             if running and api_status == 0:
-                soapy_status = probe(['SoapySDRUtil', f'--probe={device}'], deadline, 2)
+                soapy_status = probe(['SoapySDRUtil', f'--probe={device}'], deadline, soapy_timeout)
                 if soapy_status == 0:
                     print('SDRplay receiver ready', flush=True)
                     return
@@ -122,6 +143,10 @@ def ensure_sdrplay_service(device, deadline):
                 failure = 'SDRplay API service did not respond'
             else:
                 failure = 'SoapySDR could not open the configured SDRplay receiver'
+            if running and not restarted and not confirmation_used and 124 in (api_status, soapy_status):
+                confirmation_used = True
+                print(f'{failure}. Confirming after a probe timeout before restarting.', flush=True)
+                continue
             if not restarted and time.monotonic() < deadline:
                 print(f'{failure}. Starting SDRplay API recovery.', flush=True)
                 if running and not stop_service(service, deadline):
@@ -141,6 +166,7 @@ if __name__ == '__main__':
     if argument in ('--api', '--library'):
         sys.exit(api_probe(argument == '--api'))
     try:
-        ensure_sdrplay_service(argument, time.monotonic() + 10)
-    except (OSError, RuntimeError) as error:
+        budget, api_timeout, soapy_timeout = configured_timeouts()
+        ensure_sdrplay_service(argument, time.monotonic() + budget, api_timeout, soapy_timeout)
+    except (OSError, RuntimeError, ValueError) as error:
         sys.exit(f'SDRplay readiness failed: {error}')
