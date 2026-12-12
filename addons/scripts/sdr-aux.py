@@ -18,7 +18,10 @@ PR_SET_CHILD_SUBREAPER = 36
 
 def process_identity(pid):
     try:
-        fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
+        # Use the thread-group leader's kernel stat. Some emulators synthesize
+        # /proc/<own-pid>/stat, which can disagree with another reader.
+        stat = Path(f'/proc/{pid}/task/{pid}/stat')
+        fields = stat.read_text().rsplit(')', 1)[1].split()
         return int(fields[1]), fields[19]
     except (FileNotFoundError, ProcessLookupError, PermissionError):
         return None
