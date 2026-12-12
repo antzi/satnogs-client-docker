@@ -319,6 +319,10 @@ RUN mkdir -p /tmp/.satnogs/data/incomplete && \
 # Fix matplotlib Axes3D - remove system matplotlib to avoid conflict with pipx venv
 RUN apt-get update && apt-get purge -y python3-matplotlib && apt-get clean
 
+# Skip the observation before launching hooks or flowgraphs if SDRplay is unavailable.
+RUN --mount=type=bind,source=patches/observer-readiness.py,target=/tmp/observer-readiness.py \
+    python3 /tmp/observer-readiness.py
+
 # Patch satnogs-client for METEOR LRPT support
 # find_sample_rate returns 48000 for FM/unknown, but LRPT at 80k sym/s needs 2*baud sps
 RUN python3 << 'PATCH_EOF'

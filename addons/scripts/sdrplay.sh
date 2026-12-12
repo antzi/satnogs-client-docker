@@ -1,4 +1,4 @@
 #!/bin/bash
+# Legacy launcher. The observer and optional check-sdr.sh boot gate manage SDRplay.
 cd || exit
-sdrplay_apiService &
 exec "$@"

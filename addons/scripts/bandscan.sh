@@ -1,4 +1,7 @@
 #!/bin/bash
+if [[ "${1^^}" == STOP ]]; then
+    exec timeout -k 0.2s 2s sdr-aux.py stop bandscan
+fi
 if [[ ! "${BANDSCAN_ENABLE^^}" =~ (TRUE|YES|1) ]]; then exit; fi
 # exit if pipeline fails or unset variables
 set -eu
@@ -13,7 +16,6 @@ set -eu
 : "${BANDSCAN_INPUT_FORMAT:=float}"
 : "${SATNOGS_RF_GAIN:=0}"
 : "${SATNOGS_OTHER_SETTINGS:=0}"
-BANDSCAN_PID="$SATNOGS_APP_PATH/bandscan.pid"
 
 # if unset, try calculating channels
 if [ -n "${BANDSCAN_CHANNELS:-}" ]; then
@@ -32,7 +34,8 @@ if [ "${1^^}" == "START" ]; then
     SAVEDIR="$BANDSCAN_DIR/$BANDSCAN_FREQ/$DAY"
     mkdir -p "$SAVEDIR" "$SATNOGS_APP_PATH"
     INDEX=$(find "$SAVEDIR" -mindepth 1 -maxdepth 1 -type f | wc -l)
-    $BANDSCAN_BIN -d "$SATNOGS_SOAPY_RX_DEVICE" \
+    read -r -a receiver <<< "$BANDSCAN_BIN"
+    exec sdr-aux.py start bandscan "${receiver[@]}" -d "$SATNOGS_SOAPY_RX_DEVICE" \
                   -a "$SATNOGS_ANTENNA" \
                   -p "$SATNOGS_PPM_ERROR" \
                   -g "$SATNOGS_RF_GAIN" \
@@ -40,7 +43,7 @@ if [ "${1^^}" == "START" ]; then
                   -s "$BANDSCAN_SAMPLERATE" \
                   -f "$BANDSCAN_FREQ" \
                   -F "$BANDSCAN_OUTPUT_FORMAT" - \
-    | rffft -q \
+    -- rffft -q \
             -f "$BANDSCAN_FREQ" \
             -s "$BANDSCAN_SAMPLERATE" \
             -F "$BANDSCAN_INPUT_FORMAT" \
@@ -48,14 +51,5 @@ if [ "${1^^}" == "START" ]; then
             -t 1 \
             -p "$SAVEDIR" \
             -o "$DAY" \
-            -S "$INDEX" &
-    echo $! > "$BANDSCAN_PID"
-fi
-
-if [ "${1^^}" == "STOP" ]; then
-   if [ -f "$BANDSCAN_PID" ]; then
-       echo "Stopping bandscan"
-       kill "$(cat "$BANDSCAN_PID")"
-       rm -f "$BANDSCAN_PID"
-   fi
+            -S "$INDEX"
 fi
