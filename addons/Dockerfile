@@ -219,6 +219,13 @@ RUN cd satnogs-monitor/monitor &&\
     cp ../target/release/satnogs-monitor /target/usr/bin/
 
 
+# Native, architecture-specific SSTV decoder, independent of Python ABI.
+COPY sstv-decoder /usr/src/sstv-decoder
+RUN cd /usr/src/sstv-decoder && \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build --locked --release && \
+    install -m 755 target/release/satnogs-sstv-decode /target/usr/bin/ && \
+    install -D -m 644 LICENSE.sstv-engine /target/usr/share/doc/satnogs-sstv-decode/LICENSE.sstv-engine
+
 FROM ${REPO_ROOT}/satnogs-client:${SATNOGS_IMAGE_TAG} AS runner
 LABEL org.opencontainers.image.authors="Daniel Ekman <knegge@gmail.com>"
 

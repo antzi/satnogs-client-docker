@@ -1,6 +1,10 @@
 #!/bin/bash
 # SATNOGS_POST_OBSERVATION_SCRIPT="satnogs-post {{ID}} {{FREQ}} {{TLE}} {{TIMESTAMP}} {{BAUD}} {{SCRIPT_NAME}}"
 
+if [[ "$6" == satnogs_sstv*.py ]]; then
+    sstv_decode.py post "$1" "$4" "$6" || echo "SSTV decoder failed; continuing normal observation upload" >&2
+fi
+
 grsat.py stop "$@"
 satdump.sh stop "$@"
 meteor.sh stop "$@"

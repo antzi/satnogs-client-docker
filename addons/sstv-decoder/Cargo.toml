@@ -1,0 +1,11 @@
+[package]
+name = "satnogs-sstv-decode"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+sstv = { git = "https://github.com/unexcellent/sstv.git", rev = "becf18d13a3feeec2ffc6a440168e6a4ba0945c0" }
+hound = "=3.5.1"
+png = "=0.17.16"
