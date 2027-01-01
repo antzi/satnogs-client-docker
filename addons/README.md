@@ -134,3 +134,31 @@ docker buildx build --platform linux/arm64 --load \
   --build-arg INSTALL_SDRPLAY=1 --build-arg BUILD_SATDUMP= \
   -t satnogs-client:lsf-dev-sstv-test-arm64 addons
 ```
+
+### IQ disk-space guard
+
+The current client writes the optional IQ file in an independent ZMQ
+subscriber. Set `IQ_MIN_FREE_MIB` to a positive whole number of MiB to reserve
+space; the default is 1024 MiB. The guard checks available blocks
+(`f_bavail`, accessible to the non-root station user) on the configured IQ
+output directory before creating/truncating the file, and on the actual
+opened output filesystem before writes. It allows enough room for the next
+packet plus the reserve. Writes use unbuffered file descriptors, and an
+insufficient reserve, a filesystem-check failure, ENOSPC, or EDQUOT stops
+only this optional subscriber. Radio reception, ordinary audio, waterfall,
+and decoders remain independent. Other simultaneous writers can alter
+available space between checking and writing; the OS-level write errors
+remain a final guard, not a reservation of disk blocks.
+
+A stopped capture is a partial recording, not an observation failure.
+Complete packets already saved remain under the observation-specific raw
+filename; a possibly incomplete final packet is truncated when possible.
+An explicit IQ guard log identifies the incomplete/skipped result.
+Post-processing will not rename old timestamped recordings as the current
+observation. With optional `IQ_DUMP_COMPRESS=True`, incomplete captures
+stay raw. Complete captures are compressed via a guarded stream on the same
+filesystem; if reserve is reached or compression fails, temporary output
+is removed and the raw source retained. Existing compressed outputs are not
+overwritten. This guard neither deletes old archives nor applies remote
+capture policies. Project-specific admission/retention/policy agents, such
+as BARES, can be layered separately.

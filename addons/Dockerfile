@@ -580,6 +580,10 @@ print("  patched zmq_iq_sub.py")
 print("LRPT patches applied")
 PATCH_EOF
 
+# Guard the optional IQ subscriber on the actual output filesystem.
+COPY patches/iq-space-guard.py /usr/src/iq-space-guard.py
+RUN python3 /usr/src/iq-space-guard.py && rm /usr/src/iq-space-guard.py
+
 # 4. satnogs_fm.py: add wideband LRPT UDP tap for the meteor pipeline.
 # The stock fm.grc taps doppler-corrected audio (48 kHz), which cannot carry
 # the ~160 kHz LRPT OQPSK band. Add a second doppler_compensation output at
