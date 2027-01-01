@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1
+# Dedicated BARES policy layer; use a tested combined image's immutable digest.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+USER root
+COPY bares /usr/src/bares
+RUN python3 /usr/src/bares/install.py
+ENV BARES_CAPTURE_POLICY_ENABLED=true
+ENV IQ_MIN_FREE_MIB=4096

@@ -193,3 +193,10 @@ is removed and the raw source retained. Existing compressed outputs are not
 overwritten. This guard neither deletes old archives nor applies remote
 capture policies. Project-specific admission/retention/policy agents, such
 as BARES, can be layered separately.
+
+## Optional BARES-specific capture policy
+
+The separate `Dockerfile.bares` image layer adds local read-only grant
+validation on top of a verified generic combined image. See
+[BARES capture policy](bares/README.md) for configuration, safety boundaries
+and test commands. It is not required for ordinary IQ capture.
