@@ -8,7 +8,9 @@ USER root
 
 # install build env and required libs etc
 COPY packages.builder .
-RUN apt -y update && \
+COPY apt /usr/src/apt
+RUN sh /usr/src/apt/bullseye.sh && \
+    apt -y update && \
     xargs -a packages.builder apt install -qy
 
 # install everything in /target and it will go in to / on destination image. symlink make it easier for builds to find files installed by this.
@@ -41,7 +43,9 @@ RUN cd ssdv &&\
 # install mirisdr
 RUN git clone https://github.com/ericek111/libmirisdr-5.git
 RUN cd libmirisdr-5 &&\
-    cmake -B build -DCMAKE_INSTALL_PREFIX=/target/usr -DCMAKE_BUILD_TYPE=Release &&\
+    cmake -B build -DCMAKE_INSTALL_PREFIX=/target/usr -DCMAKE_BUILD_TYPE=Release \
+        -DLIBUSB_INCLUDE_DIR="$(pkg-config --variable=includedir libusb-1.0)/libusb-1.0" \
+        -DLIBUSB_LIBRARIES="$(pkg-config --variable=libdir libusb-1.0)/libusb-1.0.so" &&\
     cmake --build build --target install
 
 # install soapymiri
@@ -197,7 +201,9 @@ USER root
 ARG DEBIAN_FRONTEND=noninteractive
 # install build env and required libs etc
 COPY packages.rust .
-RUN apt -y update && \
+COPY apt /usr/src/apt
+RUN sh /usr/src/apt/bullseye.sh && \
+    apt -y update && \
     xargs -a packages.rust apt install -qy
 
 # install everything in /target and it will go in to / on destination image
@@ -231,7 +237,9 @@ LABEL org.opencontainers.image.authors="Daniel Ekman <knegge@gmail.com>"
 
 WORKDIR /usr/src
 COPY packages.client .
-RUN apt -y update && \
+COPY apt /usr/src/apt
+RUN sh /usr/src/apt/bullseye.sh && \
+    apt -y update && \
     xargs -a packages.client apt install -qy && \
     rm -rf /var/lib/apt/lists/*
 

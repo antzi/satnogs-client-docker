@@ -225,3 +225,28 @@ observation scoping, preserved originals, and fail-open behavior. The
 decoder was also exercised on both actual ISS SSTV observations 15786462
 and 15786467 (OGG and archived ci16_le IQ), with one complete Robot36 image
 from each. Actual received images and recordings are not part of this repo.
+
+### ARM64 build for the stable 1.9.3 base
+
+For an isolated build matching a station using the legacy 1.9.3 client:
+
+```sh
+docker buildx build --platform linux/arm64 --load \
+  --build-arg SATNOGS_IMAGE_TAG=1.9.3 \
+  --build-arg REPO_ROOT=librespace \
+  -t satnogs-client:sstv-vis-test-arm64 addons
+```
+
+Run from the repository root. This is a local test tag, not a deployment.
+Debian 11 (Bullseye) is beyond LTS; its security packages have moved to
+Debian's signed historical archive. The build adjusts only Bullseye apt
+sources and pins the SatNOGS OBS project key exclusively to the matching
+Debian_11 repository via `signed-by`. The key fingerprint
+`1229AC0E95E4422D84CE7D0C36E45DA446FD54F1` was checked against both the
+OBS project Release.key and the keyring in the official Debian 12 SatNOGS
+client image. The packaged public key is SHA256
+`1abfc57c856d6c38413b29250d96c1fbf4e103ed5cc323703a5a0093b8dd8862`.
+No signature checks are disabled. Newer distributions are unchanged.
+This compatibility measure does not restore security support for Bullseye.
+The MiriSDR CMake invocation also receives libusb's actual pkg-config paths
+so the upstream finder works with multiarch library directories.
