@@ -85,6 +85,11 @@ RUN if [ -f /target/usr/include/sdrplay_api.h ]; then \
         cd / && rm -rf SoapySDRPlay3 ;\
     fi
 
+# Add LibMiriSDR-6 as a separate statically linked SoapySDR module.
+# Never replace the legacy Miri shared libraries or start the SDRplay service.
+RUN --mount=type=bind,source=build-scripts/libmirisdr6.sh,target=/tmp/libmirisdr6.sh \
+    sh /tmp/libmirisdr6.sh
+
 # SoapyRTLTCP from pothosware
 RUN git clone --depth 1 https://github.com/pothosware/SoapyRTLTCP.git && \
     cd SoapyRTLTCP && \

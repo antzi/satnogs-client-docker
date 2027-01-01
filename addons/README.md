@@ -59,6 +59,31 @@ docker run -d \
   -v satnogs-data:/var/lib/satnogs-client \
   antzi/satnogs-client:lsf-addons
 ```
+## Optional SDRplay backend: LibMiriSDR-6
+
+The common image installs an independent `mirisdr` SoapySDR module from
+[LibMiriSDR-6](https://github.com/BertoldVdb/libmirisdr-6) (pinned commit).
+Linux builds link the library privately into the module and retain existing
+legacy modules and the optional vendor `sdrplay` driver. The public image does
+not need the proprietary SDK for the `mirisdr` backend.
+
+Use exactly one driver per physical receiver, for example:
+
+    SATNOGS_SOAPY_RX_DEVICE=driver=mirisdr,usb_port=1:3,probe_serial=false,rom_on_close=true
+
+Choose the actual port from `SoapySDRUtil --find="driver=mirisdr,probe_serial=false"`.
+The module defaults to not reading the serial from ROM on generic enumeration,
+and returns to ROM on close; explicitly probing the EEPROM serial can
+briefly claim USB. Do not write firmware into EEPROM. Select the vendor driver
+with `driver=sdrplay,serial=...` in a locally built SDK image. Do not run
+independent vendor API services against an active LibMiri receiver. Existing
+`check-sdr.sh` selects the vendor-specific recovery gate only for
+`driver=sdrplay`. Check the actual gain and antenna settings, because the two
+drivers expose different gain stages; don't copy vendor RFGR/IFGR values unchanged.
+The source and license notices are installed under
+`/usr/share/doc/libmirisdr-6`. Hardware streaming and handover between drivers
+must be tested before deployment.
+
 ## Tracking performance
 
 For a fixed antenna set `SATNOGS_ROT_ENABLED=False`; rotator tracking is disabled
