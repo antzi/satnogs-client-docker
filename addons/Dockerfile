@@ -373,6 +373,10 @@ RUN --mount=type=bind,source=patches/iq-space-guard.py,target=/tmp/iq-space-guar
 RUN --mount=type=bind,source=patches/rotator-aware-pinpoint.py,target=/tmp/rotator-aware-pinpoint.py \
     python3 /tmp/rotator-aware-pinpoint.py
 
+# Tracking uses small, frequent matrix operations; avoid spinning BLAS helpers.
+# Stations can explicitly override this environment variable.
+ENV OPENBLAS_NUM_THREADS=1
+
 # Fix FFTW wisdom lockfile and cache directories
 ENV HOME=/var/lib/satnogs-client
 ENV MPLCONFIGDIR=/var/lib/satnogs-client/.cache/matplotlib
