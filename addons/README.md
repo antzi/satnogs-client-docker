@@ -75,8 +75,10 @@ Choose the actual port from `SoapySDRUtil --find="driver=mirisdr,probe_serial=fa
 The module defaults to not reading the serial from ROM on generic enumeration,
 and returns to ROM on close; explicitly probing the EEPROM serial can
 briefly claim USB. Do not write firmware into EEPROM. Select the vendor driver
-with `driver=sdrplay,serial=...` in a locally built SDK image. Do not run
-independent vendor API services against an active LibMiri receiver. Existing
+with `driver=sdrplay,serial=...` in a locally built SDK image. Recreate the client container after changing the selected backend so the
+previous backend and its service are stopped. Do not mix the two backends
+for one receiver in a frequency-to-device map, or run independent vendor API
+services against an active LibMiri receiver. Existing
 `check-sdr.sh` selects the vendor-specific recovery gate only for
 `driver=sdrplay`. Check the actual gain and antenna settings, because the two
 drivers expose different gain stages; don't copy vendor RFGR/IFGR values unchanged.
