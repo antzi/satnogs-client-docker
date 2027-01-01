@@ -42,7 +42,8 @@ class ImagePatchTests(unittest.TestCase):
         cls.lrpt = cls.bin / 'satnogs_lrpt.py'
         (cls.client,) = cls.root.glob('opt/pipx/venvs/satnogs-client/lib/python*/site-packages/satnogsclient')
         shutil.copyfile(ADDONS / 'scripts/iq_space_guard.py', cls.bin / 'iq_space_guard.py')
-        for name in ('observer-readiness.py', 'lrpt-flowgraph.py', 'lrpt-client.py', 'iq-space-guard.py'):
+        for name in ('observer-readiness.py', 'lrpt-flowgraph.py', 'lrpt-client.py', 'iq-space-guard.py',
+                     'rotator-aware-pinpoint.py'):
             subprocess.run([sys.executable, ADDONS / 'patches' / name, cls.root], check=True,
                            timeout=5, capture_output=True)
         cls.dispatcher = load('dispatcher', cls.dispatcher_dir / 'flowgraph_dispatcher.py')
