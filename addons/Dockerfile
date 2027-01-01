@@ -5,6 +5,15 @@
 
 ARG SATNOGS_IMAGE_TAG=master
 ARG REPO_ROOT=librespace
+ARG RUST_IMAGE_TAG=bullseye
+
+# Native SSTV decoder; Rust stage independent of the client Python ABI.
+FROM rust:${RUST_IMAGE_TAG} AS sstv-rust
+WORKDIR /usr/src/sstv-decoder
+COPY sstv-decoder .
+RUN CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build --locked --release && \
+    install -D -m 755 target/release/satnogs-sstv-decode /target/usr/bin/satnogs-sstv-decode && \
+    install -D -m 644 LICENSE.sstv-engine /target/usr/share/doc/satnogs-sstv-decode/LICENSE.sstv-engine
 
 ###############################################################################
 # Stage 1: Builder - compile all addons into /target
@@ -309,6 +318,7 @@ RUN python3 -m pip install --break-system-packages $(cat packages.pip | tr '\n' 
 
 # copy the files built in builder stage
 COPY --from=builder /target /
+COPY --from=sstv-rust /target /
 
 RUN ldconfig
 

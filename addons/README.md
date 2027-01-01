@@ -59,3 +59,78 @@ docker run -d \
   -v satnogs-data:/var/lib/satnogs-client \
   antzi/satnogs-client:lsf-addons
 ```
+## Automatic SSTV decoder (VIS)
+
+The existing SSTV flowgraph produces FM audio, waterfall and a legacy
+PD120-only image. The add-on post-observation hook now runs a native
+`satnogs-sstv-decode` decoder on that exact observation's audio. It detects
+the transmitted SSTV mode from VIS (Robot 36/72, PD modes, Martin, Scottie,
+Wrasse and Pasokon), supports multiple transmissions, and publishes only
+complete automatically identified images as ordinary `data_<id>_*.png`
+artifacts. No frequency-specific or satellite-specific mode assumption is
+made.
+
+The existing flowgraph, audio, IQ recording, scheduler and capture settings
+are untouched. If VIS cannot be decoded, the input is missing, the decoder
+is unavailable, or the timeout expires, normal upload continues with the
+existing legacy output. If a valid new VIS image is decoded, matching old
+PD120 PNGs from that observation still in the spool are moved to
+`SATNOGS_OUTPUT_PATH/sstv-legacy/` (not deleted), outside the uploader's
+top-level file scan. Already uploaded legacy pictures cannot be withdrawn.
+Other observation files are not changed. Keep an eye on and clean up this
+local legacy archive according to your station's retention policy.
+
+No settings are needed beyond the existing post hook. Optional station env:
+```sh
+SSTV_DECODE_ENABLED=true  # default; false restores legacy-only behavior
+SSTV_DECODE_TIMEOUT=20    # total synchronous hook budget, seconds (5–90)
+```
+
+Offline replay on an installed add-on image (audio can be OGG, WAV, or
+other FFmpeg-supported input):
+```sh
+sstv_decode.py decode recording.ogg /tmp/sstv-images
+sstv_decode.py decode iq_15786467_66560.raw /tmp/sstv-images --iq-rate 66560
+```
+The second command assumes **Doppler-corrected** ci16_le complex IQ,
+interleaved I then Q, with the supplied true sample rate. It applies a
+4 kHz complex lowpass, FM phase discrimination, SSTV audio filter and
+12 kHz resampling in bounded chunks. It does not modify the source
+recording. Do not feed real RF or differently encoded IQ with this option.
+
+The Rust CLI is built natively in a separate Rust image stage, using
+a pinned MIT-licensed `sstv` upstream revision
+`becf18d13a3feeec2ffc6a440168e6a4ba0945c0` from
+https://github.com/unexcellent/sstv; `Cargo.lock` pins dependencies.
+It does not depend on a Python ABI-specific SSTV wheel, so the same source
+can be built natively for amd64/arm64/armv7. Native Rust minimum is 1.88.
+FFmpeg, NumPy and SciPy are installed in the add-on image.
+
+Regression checks:
+```sh
+cd addons/sstv-decoder
+cargo test --locked --release
+cd ../..
+python3 -m unittest discover -s addons/tests -p test_sstv_post.py
+```
+The native test constructs a synthetic Robot 36 + PD120 transmission,
+checks both dimensions and a simple color pattern, and verifies that
+noise and truncated images do not generate output. The Python tests check
+observation scoping, preserved originals, and fail-open behavior. The
+decoder was also exercised on both actual ISS SSTV observations 15786462
+and 15786467 (OGG and archived ci16_le IQ), with one complete Robot36 image
+from each. Actual received images and recordings are not part of this repo.
+
+### Isolated ARM64 development test build
+
+Use the existing locally supplied SDRplay API installer as
+`addons/sdrplay_api.run` (not committed). The following example builds only
+the ARM64 client image locally; it does not push an image or build the
+scheduler. SatDump is optional and its existing build is unchanged; this
+SSTV test build deliberately leaves it disabled to bound resources.
+
+```sh
+docker buildx build --platform linux/arm64 --load \
+  --build-arg INSTALL_SDRPLAY=1 --build-arg BUILD_SATDUMP= \
+  -t satnogs-client:lsf-dev-sstv-test-arm64 addons
+```

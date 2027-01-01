@@ -1,3 +1,8 @@
 # build dir
 build
 .idea
+
+/addons/sdrplay_api.run
+
+__pycache__/
+*.pyc

@@ -14,3 +14,6 @@ soapyremote-server
 usbutils
 zstd
 imagemagick
+ffmpeg
+python3-numpy
+python3-scipy
