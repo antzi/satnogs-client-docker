@@ -87,6 +87,9 @@ class GrSat(object):
         self.samp_rate = self.find_samp_rate(self.baud, self.script_name)
 
     def main(self):
+        if self.script_name == 'satnogs_lrpt.py':
+            LOGGER.info('Skipping gr-satellites for LRPT. The wideband UDP stream is reserved for Meteor.')
+            return
         LOGGER.info(
             f"Observation: {self.obs_id}, Norad: {self.norad}, Name: {self.sat_name}, "
             f"Script: {self.script_name}, Baud: {self.baud}, Freq: {self.freq/1e6:.3f} MHz"
@@ -216,8 +219,6 @@ class GrSat(object):
             return max(4, cls.find_decimation(baudrate, 2, audio_samp_rate)) * baudrate
         elif "_apt" in script:
             return 4 * 4160 * 4
-        elif "_lrpt" in script:
-            return 4 * baudrate
         elif "_ssb" in script:
             return cls.find_decimation(baudrate, 2, audio_samp_rate, sps) * baudrate
         else:  # cw, fm, afsk, etc...

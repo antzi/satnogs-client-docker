@@ -67,6 +67,11 @@ Also note that the values should not be escaped with quotes or ticks.
 
 User guide for satnogs-client [configuration](https://docs.satnogs.org/projects/satnogs-client/en/stable/userguide.html#environment-variables).
 
+### USB hotplug
+
+Both Compose examples mount `/dev/bus/usb` read-write and allow character devices on major 189. When a receiver reconnects and gets a new device number, the new node is visible inside the existing container. Host udev permissions still apply. Add the host's numeric `plugdev` GID to the container's `group_add` list if the station user cannot open the node. Apply changes to the mount by recreating the client container between passes.
+
+
 ## Bringing the stack up
 
 The `docker-compose` (on some systems it's `docker compose` without the hyphen) is the program controlling the creation, updating, building and termination of the stack.
@@ -129,7 +134,7 @@ The available tags you can use is listed on [gitlab registry](https://gitlab.com
 ## Addons
 The addons image is documented [here](../addons/README.md), there is a lot more functionality than just the gr-satellites integration.<br>
 The gr-satellites integration and addons can be activated by changing the `image:` in the service satnogs_client as seen in the commented lines below the default image.<br>
-Two images exist today, `:lsf-addons` which is bases on the stable `:master`, and `:lsf-dev-addons` which is based on experimental `:master-unstable`.<br>
+The `addons/` build uses a pinned `librespace/satnogs-client:master` base for both `lsf-addons` and `lsf-dev-addons`. The development tag enables SatDump by default.<br>
 Some additional settings is needed to activate its functionality, simply remove the comment (#) in front of the following lines in `station.env`:
 ```
 SATNOGS_PRE_OBSERVATION_SCRIPT=satnogs-pre {{ID}} {{FREQ}} {{TLE}} {{TIMESTAMP}} {{BAUD}} {{SCRIPT_NAME}}
@@ -137,12 +142,12 @@ SATNOGS_POST_OBSERVATION_SCRIPT=satnogs-post {{ID}} {{FREQ}} {{TLE}} {{TIMESTAMP
 UDP_DUMP_HOST=0.0.0.0
 ```
 
-Please note that the -pre/-post scripts need to exist in the image, else observations will fail, so make sure to comment out the above lines if you go back to the default image.
+Comment out the addon hooks if you roll back to an image that does not provide them. The addons observer runs the SDRplay readiness gate before the hook. See the [addons guide](../addons/README.md) for the timeouts, failure behavior, local installer, and rollback steps.
 
 There is a lot more functionality in the addons, please check out the [repo](https://github.com/kng/satnogs-client-docker/tree/main/addons) for the latest information.
 
 ## Development and building
-TODO, building images, choosing own repos etc.
+See the [build and publishing guide](../addons/README.md#build-and-publish) for local and multi-platform builds and for registry publishing.
 
 ## Multiple stations on one host
 TODO, separating the directories by station name, adressning the rtl-sdr by ID.

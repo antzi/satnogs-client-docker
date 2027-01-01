@@ -2,7 +2,8 @@
 build
 .idea
 
-/addons/sdrplay_api.run
+# Locally supplied proprietary SDRplay API installers
+*.run
 
 __pycache__/
 *.pyc

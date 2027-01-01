@@ -1,2 +1,4 @@
+# Supply SDRplay through the BuildKit secret instead of the build context.
+**/*.run
+**/__pycache__
 sstv-decoder/target/
-**/__pycache__/
