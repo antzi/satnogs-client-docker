@@ -369,6 +369,14 @@ RUN --mount=type=bind,source=patches/lrpt-client.py,target=/tmp/lrpt-client.py \
 RUN --mount=type=bind,source=patches/iq-space-guard.py,target=/tmp/iq-space-guard.py \
     python3 /tmp/iq-space-guard.py
 
+# Avoid azimuth/elevation calculations in the Doppler-only worker.
+RUN --mount=type=bind,source=patches/rotator-aware-pinpoint.py,target=/tmp/rotator-aware-pinpoint.py \
+    python3 /tmp/rotator-aware-pinpoint.py
+
+# Tracking uses small, frequent matrix operations; avoid spinning BLAS helpers.
+# Stations can explicitly override this environment variable.
+ENV OPENBLAS_NUM_THREADS=1
+
 # Fix FFTW wisdom lockfile and cache directories
 ENV HOME=/var/lib/satnogs-client
 ENV MPLCONFIGDIR=/var/lib/satnogs-client/.cache/matplotlib

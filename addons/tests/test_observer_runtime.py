@@ -109,6 +109,14 @@ esac
         radio.run_gr_satellites.assert_called_once()
         self.assertEqual(self.calls.read_text().splitlines(), ['bandscan.sh stop', 'direwolf.sh stop'])
 
+    def test_fixed_antenna_observation_starts_rig_not_rotator(self):
+        radio = self.receiver(mode='LRPT', baud='72000.0')
+        with patch.object(self.module.settings, 'SATNOGS_ROT_ENABLED', False):
+            radio.observe()
+        radio.run_rot.assert_not_called()
+        radio.run_rig.assert_called_once()
+        self.assertIn('--baud=72000', self.popen.call_args_list[0].args[0])
+
     def test_expiration_during_readiness(self):
         radio = self.receiver()
 

@@ -92,6 +92,21 @@ Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s addons/tests -v`.
 
 In a locally built candidate, run the suite with the pinned base fixture mounted read-only and `SATNOGS_OBSERVER_INTEGRATION=1` using `/opt/pipx/venvs/satnogs-client/bin/python`. Run `test_lrpt_throughput.py` with `/usr/bin/python3` and `SATNOGS_LRPT_SYNTHETIC=1` in an isolated candidate container. This sends a finite synthetic input through the real Doppler blocks and counts CS16 samples and UDP samples on loopback.
 
+## Tracking performance
+
+For a fixed antenna set `SATNOGS_ROT_ENABLED=False`; rotator tracking is disabled
+while Doppler corrections continue unchanged. The frequency worker computes only
+range/range rate; when rotation is enabled the independent tracking worker still
+updates azimuth/elevation at its normal interval.
+
+The image defaults to `OPENBLAS_NUM_THREADS=1` to avoid busy-spinning helper
+threads between the small, frequent tracking calculations. Override it explicitly
+in the station environment if a different value is required. This setting does
+not change Doppler or pointing accuracy, update intervals, or GNU Radio thread
+settings. On a Pi 3B field test, client CPU time fell from 93.3% to 6.8% of one
+core (combined tracking and BLAS changes, with different LRPT rates).
+The default rotator-enabled setting is unchanged.
+
 ## Automatic SSTV decoder (VIS)
 
 The existing SSTV flowgraph produces FM audio, waterfall and a legacy
