@@ -695,6 +695,10 @@ with open(path, 'w') as f:
 print("  patched satnogs_fm.py with wideband LRPT tap")
 PATCH_EOF
 
+# Suppress false legacy PD120 uploads while the automatic VIS decoder runs.
+RUN --mount=type=bind,source=patches/sstv-auto-exclusive.py,target=/tmp/sstv-auto-exclusive.py \
+    python3 /tmp/sstv-auto-exclusive.py
+
 # Avoid azimuth/elevation calculations in the Doppler-only worker.
 RUN --mount=type=bind,source=patches/rotator-aware-pinpoint.py,target=/tmp/rotator-aware-pinpoint.py \
     python3 /tmp/rotator-aware-pinpoint.py
