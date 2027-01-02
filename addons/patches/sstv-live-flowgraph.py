@@ -32,8 +32,14 @@ NEW = '''        # SSTV_LIVE_VIS_V1: only the selected automatic or legacy decod
                     from sstv_live import LiveSSTVSink
                     if int(audio_samp_rate) != 48000:
                         raise ValueError("unexpected SSTV audio sample rate")
+                    # GNU Radio 3.8 exposes the window enum on firdes; newer versions use fft.window.
+                    if hasattr(firdes, "WIN_HAMMING"):
+                        hamming = firdes.WIN_HAMMING
+                    else:
+                        from gnuradio.fft import window
+                        hamming = window.WIN_HAMMING
+                    self._sstv_live_rate = filter.fir_filter_fff(4, firdes.low_pass(1.0, audio_samp_rate, 4000, 1500, hamming, 6.76))
                     self._sstv_live_sink = LiveSSTVSink(file_path, decoded_data_file_path, 12000)
-                    self._sstv_live_rate = filter.fir_filter_fff(4, firdes.low_pass(1.0, audio_samp_rate, 4000, 1500, window.WIN_HAMMING, 6.76))
                 except Exception as exc:
                     self._sstv_live_sink = None
                     print("SSTV: live decoder unavailable; recording for offline VIS: " + str(exc), file=sys.stderr, flush=True)
