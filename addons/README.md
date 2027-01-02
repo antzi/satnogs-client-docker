@@ -68,6 +68,38 @@ PID-safe process control requires Linux 5.3 or later and Python 3.9 or later, wi
 
 Use `satnogs-client` as the command to allow observation-time recovery when a receiver is absent at container start. Existing `sdrplay.sh check-sdr.sh satnogs-client` commands still apply the explicit boot gate. `sdrplay.sh satnogs-client` alone warms a directly configured SDRplay receiver at boot and allows the client to start if the warm-up fails. Non-SDRplay observations retain their normal flowgraphs and addon hooks. See the [station guide](../lsf/LSF-GUIDE.md) for hook configuration.
 
+## Optional SDRplay backend: LibMiriSDR-6
+
+The common image installs an independent `mirisdr` SoapySDR module from
+[LibMiriSDR-6](https://github.com/BertoldVdb/libmirisdr-6) (pinned commit).
+Linux builds link the library privately into the module and retain existing
+legacy modules and the optional vendor `sdrplay` driver. The public image does
+not need the proprietary SDK for the `mirisdr` backend.
+
+Use exactly one driver per physical receiver, for example:
+
+    SATNOGS_SOAPY_RX_DEVICE=driver=mirisdr,usb_port=1:3,probe_serial=false,rom_on_close=true
+
+Choose the actual port from `SoapySDRUtil --find="driver=mirisdr,probe_serial=false"`.
+The module defaults to not reading the serial from ROM on generic enumeration,
+and returns to ROM on close; explicitly probing the EEPROM serial can
+briefly claim USB. Do not write firmware into EEPROM. Select the vendor driver
+with `driver=sdrplay,serial=...` in a locally built SDK image. Recreate the client container after changing the selected backend so the
+previous backend and its service are stopped. Do not mix the two backends
+for one receiver in a frequency-to-device map, or run independent vendor API
+services against an active LibMiri receiver. The vendor service is started
+only for the selected vendor backend. Check the actual gain, bandwidth and
+antenna settings: the drivers expose different gain stages and filter
+choices; do not copy vendor RFGR/IFGR values unchanged.
+The source and license notices are installed under
+`/usr/share/doc/libmirisdr-6`. Hardware streaming and handover were tested on a Raspberry Pi 3B with
+an RSP1B on 2027-01-02: SDRplay -> LibMiri -> SDRplay, each with
+2,097,152 received samples at 2 MS/s and 137.9 MHz with no read errors.
+The official driver selected 600 kHz bandwidth, while LibMiri selected
+1.536 MHz for the same requested bandwidth. The test did not establish
+equal gain, SNR, or full observation throughput; validate those separately
+before opting a station into the alternate backend.
+
 ## LRPT IQ and Meteor
 
 Network observations explicitly marked `LRPT` select `satnogs_lrpt.py`. Signed 16-bit interleaved I/Q, in native byte order (little-endian on the supported images), comes from the same wideband Doppler-corrected stream as the waterfall and the Meteor UDP tap. The tap defaults to `UDP_DUMP_PORT + 2`. Set `UDP_READ_PORT2` to override the port for both the flowgraph and Meteor. The override must be distinct from `UDP_DUMP_PORT`. Both gr-satellites paths skip LRPT and the Meteor decoder consumes the wideband UDP stream for configured `METEOR_NORAD` entries. The standard audio and UDP tap retain their 48 kS/s path. FM continues to use the stock `satnogs_fm.py` and FSK keeps its existing dispatcher path.
