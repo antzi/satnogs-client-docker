@@ -3,6 +3,7 @@
 import argparse
 import datetime as dt
 import logging
+import json
 import math
 import os
 from pathlib import Path
@@ -81,6 +82,23 @@ def publish(frames, output):
         paths.append(p)
     return paths
 
+def live_frames_for(output, oid, timestamp):
+    """Return complete native images from the observation-specific live spool."""
+    parent = output / ".sstv-live"
+    stage = parent / f"{oid}-{timestamp}"
+    if parent.is_symlink() or stage.is_symlink() or not stage.is_dir():
+        return None, [], False, False
+    frames = sorted(p for p in stage.glob("frame-*.png")
+                    if p.is_file() and not p.is_symlink() and p.stat().st_size
+                    and re.fullmatch(r"frame-[0-9]{3}\.png", p.name))
+    clean = False
+    try:
+        status = json.loads((stage/"status.json").read_text(encoding="utf-8"))
+        clean = status.get("clean") is True and status.get("frames") == len(frames)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return stage, frames, clean, (stage/"published.json").is_file()
+
 def post(args):
     oid, timestamp, script = args.observation_id, args.timestamp, args.script
     if not re.fullmatch(r"[1-9][0-9]{0,18}",oid) or not TIMESTAMP.fullmatch(timestamp):
@@ -90,29 +108,44 @@ def post(args):
     if os.getenv("SSTV_DECODE_ENABLED","true").lower() not in ("true","yes","1"):
         return
     output = Path(os.getenv("SATNOGS_OUTPUT_PATH","/tmp/.satnogs/data"))
+    live_stage, live_frames, live_clean, already_published = live_frames_for(output, oid, timestamp)
+    if already_published:
+        LOG.info("SSTV observation %s already published from live/post-decode stage", oid)
+        return
     audio = output/f"receiving_satnogs_{oid}_{timestamp}.out"
     if not audio.is_file():
         audio = output/f"satnogs_{oid}_{timestamp}.ogg"
-    if not audio.is_file() or audio.is_symlink():
-        LOG.warning("No completed audio for observation %s",oid)
-        return
-    if not shutil.which(DECODER):
-        LOG.warning("Native decoder missing; retaining legacy outputs")
-        return
-    # Stage complete results on same filesystem; existing PD120 products stay
-    # unchanged unless an automatic VIS decode has actually succeeded.
+    # Prefer the verified complete live result, never decode and publish it a
+    # second time from OGG. If the live branch fails, the recorded audio is
+    # authoritative; use surviving complete live frames only when offline
+    # recovery fails or has no result. No partial frames are published.
     with tempfile.TemporaryDirectory(prefix=f".sstv-{oid}-",dir=output) as tmp:
         t = Path(tmp)
-        wav=t/"input.wav"
-        # Limit the total synchronous hook budget. A timeout is fail-open.
-        budget = min(90, max(5, int(os.getenv("SSTV_DECODE_TIMEOUT", "20"))))
-        deadline = time.monotonic() + budget
-        audio_wav(audio,wav,timeout=budget)
-        subprocess.run([DECODER,str(wav),str(t)],check=True,
-                       timeout=max(0.1, deadline-time.monotonic()))
-        frames=sorted(t.glob("frame-*.png"))
+        frames = live_frames if live_clean and live_frames else []
+        method = "live" if frames else "recorded audio"
+        if not frames and audio.is_file() and not audio.is_symlink() and shutil.which(DECODER):
+            wav=t/"input.wav"
+            budget = min(90, max(5, int(os.getenv("SSTV_DECODE_TIMEOUT", "20"))))
+            deadline = time.monotonic() + budget
+            try:
+                audio_wav(audio,wav,timeout=budget)
+                subprocess.run([DECODER,str(wav),str(t)],check=True,
+                               timeout=max(0.1, deadline-time.monotonic()))
+                frames=sorted(t.glob("frame-*.png"))
+            except Exception:
+                if not live_frames:
+                    raise
+                LOG.warning("Recorded audio fallback failed for %s; using complete live frame(s)",oid)
+        if not frames and live_frames:
+            frames=live_frames
+            method="live (recovered complete frame)"
         if not frames:
-            LOG.info("No complete VIS image for %s; keeping legacy output",oid)
+            if not audio.is_file() or audio.is_symlink():
+                LOG.warning("No completed audio for observation %s",oid)
+            elif not shutil.which(DECODER):
+                LOG.warning("Native decoder missing; retaining legacy outputs")
+            else:
+                LOG.info("No complete VIS image for %s; keeping any existing legacy output",oid)
             return
         # The old flowgraph uses data_<id>_<timestamp>.png or receiving_data...
         # Preserve these separately in the app directory before uploader scans
@@ -122,7 +155,7 @@ def post(args):
         # Same filesystem as the uploader's spool; the uploader is not recursive.
         archive = output/"sstv-legacy"/f"{oid}-{stamp}"
         old=[]
-        pat=re.compile(rf"(?:receiving_)?data_{oid}_[0-9]{{8}}T[0-9]{{6}}(?:\.[0-9]+)?Z?\.png")
+        pat=re.compile(rf"(?:receiving_)?data_{oid}_(?:[0-9]{{8}}|[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})T(?:[0-9]{{6}}|[0-9]{{2}}-[0-9]{{2}}-[0-9]{{2}})(?:\.[0-9]+)?Z?\.png")
         # Also match the old observer's own exact receiving_data timestamp.
         exact={f"receiving_data_{oid}_{timestamp}.png",f"data_{oid}_{timestamp}.png"}
         for p in output.iterdir():
@@ -150,8 +183,16 @@ def post(args):
             for original,dst in moved:
                 if not original.exists(): dst.rename(original)
             raise
-        LOG.info("Observation %s: %d complete automatic VIS image(s); %d legacy file(s) preserved in %s",
-                 oid,len(created),len(old),archive)
+        # Mark the exact observation only after all complete output files exist.
+        # The live path is deliberately private until this single post hook.
+        if live_stage is not None:
+            marker = live_stage / ".published.tmp"
+            marker.write_text(json.dumps({"method":method,"count":len(created)}),encoding="utf-8")
+            marker.replace(live_stage / "published.json")
+            for frame in live_frames:
+                frame.unlink(missing_ok=True)
+        LOG.info("Observation %s: %d complete automatic VIS image(s) from %s; %d legacy file(s) preserved in %s",
+                 oid,len(created),method,len(old),archive)
 
 def main():
     logging.basicConfig(level=logging.INFO,format="%(name)s - %(levelname)s - %(message)s")
