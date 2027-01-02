@@ -55,3 +55,25 @@ fn cli_auto_detects_multiple_modes_and_rejects_noise_and_truncation() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn pcm_stream_emits_complete_frame_before_eof() {
+    use std::{io::Write,process::Stdio,time::{Duration,Instant},thread};
+    let dir=std::env::temp_dir().join(format!("satnogs-sstv-live-test-{}",std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut child=Command::new(env!("CARGO_BIN_EXE_satnogs-sstv-decode")).args(["--pcm-stdin","12000"]).arg(&dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let mut s=child.stdin.take().unwrap();
+    let pixels=std::iter::repeat_n(RgbPixel::new(220,100,50),320*240);
+    let samples=Synthesizer::new(Encoder::new(ROBOT_36,pixels).unwrap(),12000).chain(std::iter::repeat_n(0i16,24000));
+    let bytes: Vec<u8>=samples.flat_map(i16::to_le_bytes).collect();
+    for chunk in bytes.chunks(4096) {s.write_all(chunk).unwrap();}
+    s.flush().unwrap();
+    // Keep stdin LIVE: the complete PNG must appear before the stream is closed.
+    let deadline=Instant::now()+Duration::from_secs(8);
+    while !dir.join("frame-001.png").exists() && Instant::now()<deadline {thread::sleep(Duration::from_millis(20));}
+    assert!(dir.join("frame-001.png").exists(),"no frame until EOF");
+    let f=fs::File::open(dir.join("frame-001.png")).unwrap();
+    let mut reader=png::Decoder::new(f).read_info().unwrap(); let mut buf=vec![0;reader.output_buffer_size()]; let info=reader.next_frame(&mut buf).unwrap(); assert_eq!((info.width,info.height),(320,240));
+    drop(s);assert!(child.wait().unwrap().success());assert_eq!(fs::read_dir(&dir).unwrap().count(),1);
+    fs::remove_dir_all(dir).unwrap();
+}

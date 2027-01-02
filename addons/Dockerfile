@@ -369,6 +369,14 @@ RUN --mount=type=bind,source=patches/lrpt-client.py,target=/tmp/lrpt-client.py \
 RUN --mount=type=bind,source=patches/iq-space-guard.py,target=/tmp/iq-space-guard.py \
     python3 /tmp/iq-space-guard.py
 
+# Suppress false legacy PD120 uploads while the automatic VIS decoder runs.
+RUN --mount=type=bind,source=patches/sstv-auto-exclusive.py,target=/tmp/sstv-auto-exclusive.py \
+    python3 /tmp/sstv-auto-exclusive.py
+
+# Feed live PCM to the native VIS decoder, retaining offline audio fallback.
+RUN --mount=type=bind,source=patches/sstv-live-flowgraph.py,target=/tmp/sstv-live-flowgraph.py \
+    python3 /tmp/sstv-live-flowgraph.py
+
 # Avoid azimuth/elevation calculations in the Doppler-only worker.
 RUN --mount=type=bind,source=patches/rotator-aware-pinpoint.py,target=/tmp/rotator-aware-pinpoint.py \
     python3 /tmp/rotator-aware-pinpoint.py
