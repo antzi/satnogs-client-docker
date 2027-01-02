@@ -699,6 +699,10 @@ PATCH_EOF
 RUN --mount=type=bind,source=patches/sstv-auto-exclusive.py,target=/tmp/sstv-auto-exclusive.py \
     python3 /tmp/sstv-auto-exclusive.py
 
+# Feed live PCM to the native VIS decoder, retaining offline audio fallback.
+RUN --mount=type=bind,source=patches/sstv-live-flowgraph.py,target=/tmp/sstv-live-flowgraph.py \
+    python3 /tmp/sstv-live-flowgraph.py
+
 # Avoid azimuth/elevation calculations in the Doppler-only worker.
 RUN --mount=type=bind,source=patches/rotator-aware-pinpoint.py,target=/tmp/rotator-aware-pinpoint.py \
     python3 /tmp/rotator-aware-pinpoint.py

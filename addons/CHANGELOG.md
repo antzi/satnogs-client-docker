@@ -227,3 +227,8 @@ fix**), `liveupdate-satyaml.sh`, `test-flowgraph.sh`, `process_meteor.py`,
    A/B on the RSPduo, demod `-O 16 -f 256` (env-configurable), ppm correction
    if carrier residuals are consistent, and multi-pass LRPT merging of the
    partial composites.
+## Live automatic SSTV decoding (2027-01-02)
+- The generated SSTV flowgraph feeds a new 12 kHz native VIS sink during reception. A short bounded PCM queue isolates the receiver from decoder overload; a stalled or failed decoder never blocks the normal audio/IQ/waterfall branches. Legacy PD120 processing is disconnected whenever native VIS is enabled and installed, preventing pre-hook uploads of invalid PD120 images.
+- The native decoder now accepts streamed signed 16-bit little-endian PCM. Complete images are atomically written into an observation-specific private stage before the input closes. The post-observation hook publishes the complete live frame(s) once, or uses the original OGG as a fallback if live decoding fails/incomplete. No old PD120 garbage or duplicate live/offline frame is uploaded in automatic mode.
+- `SSTV_DECODE_ENABLED=false` enables the stock legacy path instead. `SSTV_LIVE_ENABLED=false` retains automatic VIS-only post-observation decoding without the live branch. The native decoder must be installed for automatic mode.
+- Tested on the actual 15790614 received Robot36 audio, both amd64 and ARM64 GNU Radio replay; the ARM64 station-compatible image decoded the frame before stream EOF (4,745,296 live 12k samples, all 18,981,184 48k audio samples retained, exactly one complete PNG). Full field validation remains a distinct gate.

@@ -65,5 +65,53 @@ class PostTest(unittest.TestCase):
         self.assertEqual(self.legacy.read_bytes(),b"legacy")
         self.assertEqual(self.other.read_bytes(),b"unrelated")
 
+    def make_live(self, clean):
+        import json
+        stage=self.root/".sstv-live"/"123-2026-12-31T21-36-41"
+        stage.mkdir(parents=True)
+        (stage/"frame-001.png").write_bytes(b"complete live frame")
+        (stage/"status.json").write_text(json.dumps({"clean":clean,"frames":1}))
+        return stage
+
+    @patch.object(module.shutil,"which",return_value="/bin/decode")
+    @patch.object(module,"audio_wav")
+    @patch.object(module.subprocess,"run")
+    def test_complete_live_is_published_once_without_redecode(self, run, audio, which):
+        stage=self.make_live(True)
+        module.post(self.args)
+        run.assert_not_called(); audio.assert_not_called()
+        out=list(self.root.glob("data_123_*.png"))
+        self.assertEqual(len(out),1);self.assertEqual(out[0].read_bytes(),b"complete live frame")
+        self.assertTrue((stage/"published.json").is_file())
+        self.assertFalse((stage/"frame-001.png").exists())
+        module.post(self.args)
+        self.assertEqual(list(self.root.glob("data_123_*.png")),out)
+
+    @patch.object(module.shutil,"which",return_value="/bin/decode")
+    @patch.object(module,"audio_wav")
+    def test_failed_live_prefers_offline_without_duplicate(self,audio,which):
+        self.make_live(False)
+        with patch.object(module.subprocess,"run",side_effect=self.fake_decode):
+            module.post(self.args)
+        out=list(self.root.glob("data_123_*.png"));self.assertEqual(len(out),1)
+        self.assertEqual(out[0].read_bytes(),b"new VIS output")
+
+    @patch.object(module.shutil,"which",return_value="/bin/decode")
+    @patch.object(module,"audio_wav")
+    @patch.object(module.subprocess,"run")
+    def test_failed_live_recovers_complete_frame_if_offline_empty(self,run,audio,which):
+        self.make_live(False)
+        module.post(self.args)
+        out=list(self.root.glob("data_123_*.png"));self.assertEqual(len(out),1)
+        self.assertEqual(out[0].read_bytes(),b"complete live frame")
+
+    @patch.object(module.shutil,"which",return_value="/bin/decode")
+    @patch.object(module,"audio_wav")
+    def test_hyphenated_legacy_timestamp_is_archived(self,audio,which):
+        legacy=self.root/"data_123_2026-12-31T214326.019266Z.png";legacy.write_bytes(b"legacy hyphenated")
+        with patch.object(module.subprocess,"run",side_effect=self.fake_decode):module.post(self.args)
+        self.assertEqual(len(list(self.root.glob("data_123_*.png"))),1)
+        self.assertFalse(legacy.exists())
+
 if __name__=="__main__":
     unittest.main()

@@ -27,6 +27,12 @@ SINK_REPLACEMENT = '''        # SSTV_AUTO_EXCLUSIVE_V1: the periodic uploader wo
 
 
 def patch_source(source):
+    # The validated second-stage live wiring supersedes this null-sink patch.
+    if '# SSTV_LIVE_VIS_V1' in source:
+        if ('self._sstv_auto_enabled' not in source or 'from sstv_live import LiveSSTVSink' not in source
+                or 'import os as _sstv_auto_os\nimport shutil as _sstv_auto_shutil\n' not in source):
+            raise ValueError('incompatible existing live VIS wiring')
+        return source
     if MARKER in source:
         # Do not silently accept a partial/incompatible installation.
         if (source.count(MARKER) != 1 or SINK_REPLACEMENT not in source
